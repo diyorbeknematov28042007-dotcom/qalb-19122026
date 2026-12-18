@@ -1,0 +1,48 @@
+import {chromium} from 'playwright';
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHmac} from 'node:crypto';
+import {createDb} from '../server/db.js';
+import {makeHandler} from '../server/app.js';
+const cfg={production:false,secret:'local-ui-test-secret-012345678901234',botToken:'fake-ui-test-token',botUsername:'FakeBot'};
+const db=await createDb(cfg,{memory:true});
+const api=makeHandler(db,cfg);
+const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/style.css':['style.css','text/css']};
+const server=http.createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path.startsWith('/api/'))return api(req,res);if(!files[path]){res.statusCode=404;return res.end();}res.setHeader('Content-Type',files[path][1]+'; charset=utf-8');res.end(await readFile(new URL('../public/'+files[path][0],import.meta.url)));});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));cfg.appUrl='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,colorScheme:'light',reducedMotion:'reduce'});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // A synthetic Telegram object is used only in this test; production checks real signatures.
+ const data={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:999999,first_name:'UI Test'})};
+ const key=createHmac('sha256','WebAppData').update(cfg.botToken).digest(),hash=createHmac('sha256',key).update(Object.entries(data).sort().map(([k,v])=>k+'='+v).join('\n')).digest('hex');
+ const initData=new URLSearchParams({...data,hash}).toString();
+ await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:'window.Telegram={WebApp:{initData:'+JSON.stringify(initData)+',ready(){},expand(){}}};'}));
+ await page.goto(cfg.appUrl);
+ await page.getByRole('heading',{name:'Kirish'}).waitFor();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-login.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await page.getByRole('button',{name:'Ro‘yxatdan o‘tish'}).click();
+ await page.locator('#username').fill('ui_test');
+ await page.locator('#password').fill('strong-pass-123');
+ await page.locator('#confirm').fill('strong-pass-123');
+ await page.getByRole('button',{name:'Davom etish'}).click();
+ await page.getByRole('heading',{name:'Telegram akkauntini bog‘lang'}).waitFor();
+ await page.getByRole('button',{name:'Telegram orqali tasdiqlash'}).click();
+ await page.locator('#name').fill('Aziza');
+ await page.getByRole('button',{name:'Davom etish'}).click();
+ await page.locator('#gender').selectOption('female');await page.locator('#birthDate').fill('2000-01-01');
+ await page.getByRole('button',{name:'Davom etish'}).click();
+ await page.getByRole('button',{name:/Hayz siklini kuzatish/}).click();
+ await page.getByRole('button',{name:'Taklif yaratish'}).click();await page.locator('.code').waitFor();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-pair.png',fullPage:true});
+ await page.getByRole('button',{name:'Hozircha o‘tkazib yuborish'}).click();
+ await page.getByRole('button',{name:'Profilni ochish'}).click();
+ await page.getByRole('heading',{name:'Aziza'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await page.reload();await page.getByRole('heading',{name:'Aziza'}).waitFor();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-profile.png',fullPage:true});
+ assert.deepEqual(errors,[]);console.log('Mobile browser onboarding, Telegram proof, invite creation and session reload passed.');
+}finally{await browser.close();await new Promise(r=>server.close(r));await db.close();}

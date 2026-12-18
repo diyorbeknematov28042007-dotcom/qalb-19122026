@@ -8,11 +8,11 @@ Yangi Qalb — ayollar salomatligi, hayz siklini kuzatish, homiladorlik va juftl
 
 | Bosqich | Vazifalar | Holat |
 |---|---|---|
-| 01 | Kirish, ro‘yxatdan o‘tish, Telegram bog‘lash, profil va juftlik | Reja |
+| 01 | Kirish, ro‘yxatdan o‘tish, Telegram bog‘lash, profil va juftlik | Dastlabki kod tayyor; jonli integratsiya kutilmoqda |
 | 02 | Asosiy oyna, taqvim, dastlabki interfeyslar | Keyingi muhokama |
 | 03 | Qo‘shimcha funksiyalar, AI va xizmatlar | Keyingi muhokama |
 
-Oilaviy psixologlar, ginekologlar va juftliklar uchun marketplace kelajakda kengaytirish uchun rejalashtirilgan. Hozir faqat **Stage 01** hujjatlashtirilmoqda; funksiyalar hali kodlanmagan.
+Oilaviy psixologlar, ginekologlar va juftliklar uchun marketplace kelajakda kengaytirish uchun rejalashtirilgan. Hozir **Stage 01** ning dastlabki kodi yozildi. Production hosting va haqiqiy Telegram integratsiyasi hali sozlanmagan.
 
 ## Stage 01 — autentifikatsiya va profil
 
@@ -137,4 +137,22 @@ Quyidagi vizual konsepsiya Yangi Qalb uchun ilgari yaratilgan. Unda kelajakdagi 
 
 ## Keyingi qadam
 
-Stage 01 tafsilotlarini loyiha egasi tasdiqlagach, kodlash va integratsiya boshlanadi. Texnologiyalar, hosting, aniq validatsiya limitlari va huquqiy/maxfiylik talablari implementatsiyadan oldin yakuniy tekshiriladi.
+Stage 01 dastlabki implementatsiyasi repoga yuklandi. Haqiqiy deploy, BotFather sozlamalari, alohida production PostgreSQL bazasi va xavfsizlik/maxfiylik auditi keyingi qadam.
+
+
+## Stage 01 — kod (v0.1.0)
+
+- **Frontend:** HTML, CSS Glassmorphism, JavaScript (mobile-first).
+- **Backend:** Node.js HTTP API, server-side sessiyalar, PostgreSQL. Lokal ishlab chiqish uchun PGlite ishlatiladi; production uchun alohida PostgreSQL/Supabase ulanishi tayyorlangan.
+- **Telegram:** initData va Login Widget signaturalarini tekshirish; bot webhook va scheduler endpoint.
+- **Testlar:** `npm test` (integratsiya va kriptografik tekshiruvlar), `npm run test:ui` (mobil browser onboarding).
+
+```bash
+npm ci
+npm test
+npm run dev
+```
+
+**[Ishga tushirish va egasi bajaradigan sozlamalar](docs/SETUP.md)** — bot, HTTPS deploy, ma’lumotlar bazasi va eslatma schedule.
+
+Hozirgi testlar lokal sintetik Telegram imzolari bilan o'tgan. Haqiqiy bot, haqiqiy mobil Telegram, Vercel deploy, avatar upload, munosabat/nikoh sanalari, qurilma sessiyalari ro‘yxati va production maxfiylik auditi hali yakunlanmagan. 

@@ -1,0 +1,47 @@
+# Stage 01 — ishga tushirish
+
+## Lokal ishlatish (hech qanday pullik xizmat shart emas)
+
+Node.js 22+ va npm kerak.
+
+```sh
+npm ci
+npm run check
+npm test
+npm run dev
+```
+
+http://localhost:3000 manzilida oching. Embedded PostgreSQL (PGlite) .qalb-data papkasida ishlaydi. Bu faqat ishlab chiqish uchun. Haqiqiy Telegram tokeni bo‘lmasa Telegram bog‘lash ekrani aktiv emas, lekin oddiy login va ro‘yxatdan o‘tish ishlaydi. Avtomatik browser testi Telegram imzosini test tokeni bilan sintetik ishlab chiqaradi.
+
+```sh
+npx playwright install chromium
+npm run test:ui
+```
+
+## Egasi bajaradigan sozlamalar (keyin birga qilamiz)
+
+1. Telegram @BotFather orqali aynan Yangi Qalb uchun alohida bot yarating. Bot tokenini GitHub yoki chatga ochiq joylamang. Bot username'ini yozib oling.
+2. Yangi Qalb uchun alohida PostgreSQL/Supabase loyihasi tanlang. Yuristim yoki boshqa loyiha bazasidan foydalanmang. Haqiqiy salomatlik ma’lumotlarini qabul qilishdan avval ma’lumotlar joylashuvi, shifrlash, saqlash muddati, qonunchilik va maxfiylik talablari tekshirilishi shart.
+3. Host (Vercel yoki doimiy Node hosting) ga repo'ni ulang. `.env.example` asosida environment variables'ni maxfiy sozlamalarda kiriting. Node.js 22+ tanlang.
+4. `DATABASE_URL` — faqat backend foydalanadigan PostgreSQL connection string. Supabase uchun mos pooler URL va TLS/CA tekshiruvini sozlang; ishlab chiqarishda sertifikatni tekshirishni o‘chirmang. Alohida minimal huquqli backend DB rolini yarating; migratsiya uchun alohida administrator credential ishlating. `qalb` sxemasiga faqat backend rolini va kerakli SELECT/INSERT/UPDATE/DELETE huquqlarini bering; public Data API'ga sxemani qo‘shmang.
+5. Ajratilgan bazada `db/schema.sql` ni migratsiya roli bilan ishga tushiring yoki bir martalik `npm run migrate` ishlating. Deploy runtime'da minimal huquqli DB credential'ni ishlating.
+6. `APP_URL` — yakuniy HTTPS manzil (oxirida slash bo‘lmasin); `APP_SECRET` — uzun tasodifiy sir (masalan `openssl rand -hex 32`); `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` va `CRON_SECRET` qiymatlari ham maxfiy environment sozlamalarida bo‘ladi. Production DB va APP_SECRET bo‘lmasa dastur ataylab ishga tushmaydi.
+7. BotFather sozlamalarida Mini App (Main Mini App) HTTPS manzilini ulang va Telegram Login widget uchun domenni bog‘lang. Botga /start yuboring. So‘ng lokal maxfiy .env orqali `npm run setup:bot` bajaring; webhook, menudagi tugma va komandalar sozlanadi.
+8. Eslatma yuborish uchun ishonchli scheduler orqali har 5–10 daqiqada `GET https://<domen>/api/cron/reminders` manzilini `Authorization: Bearer <CRON_SECRET>` bilan chaqirishni sozlang. Endpoint mahalliy vaqt bo‘yicha 30 daqiqalik oynada har bir foydalanuvchiga kuniga ko‘pi bilan bitta umumiy eslatmani claim qiladi; failed yuborishlar qayta avtomatik yuborilmaydi. /stop — eslatmalarni o‘chiradi.
+9. Haqiqiy iPhone/Android Telegram Mini App, Telegram Login widget, webhook, reset va juftlik deep linkini end-to-end tekshiring. Vercel konfiguratsiyasi yozilgan, lekin hali deploy qilinmagan; real hostingda rewrite va cookie holatlari tekshiriladi.
+
+## API holati
+
+- Oddiy login, server-side scrypt password hashing, server-side sessiyalar, Telegram HMAC bilan initData va legacy widget tasdig‘i, replay himoyasi.
+- Profil, onboarding, taklif yaratish/preview/qabul qilish/bekor qilish, juftlikni uzish.
+- Telegram orqali parolni tiklash, parolni o‘zgartirish, logout, akkauntni o‘chirish.
+- Bot webhook va eslatma cron endpoint.
+- O‘zbek va rus UI tarjimasi; API xatolik matnlari hozircha o‘zbekcha.
+- Avatar upload, nikoh/munosabat sanalari, sessiyalar qurilmalar ro‘yxati, yakuniy maxfiylik/oferta, to‘liq data retention/export, monitoring, production xavfsizlik auditi keyingi takomillashtirishlar sifatida qolgan. Hech qanday hayz yoki homiladorlik ma’lumotlari hali saqlanmaydi.
+
+## Hujjatlar
+
+- Telegram Mini Apps: https://core.telegram.org/bots/webapps
+- Telegram Login Widget: https://core.telegram.org/widgets/login
+- Telegram Bot API: https://core.telegram.org/bots/api
+- PostgreSQL/Supabase connection: https://supabase.com/docs/guides/database/connecting-to-postgres
