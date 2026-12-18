@@ -34,7 +34,12 @@ test('Stage 01 integration: accounts, onboarding, couple flow, reminders, reset,
  assert.equal((await a('couple/leave',{})).user.partner,null);
  assert.equal((await b('me')).user.partner,null);
  const inv2=await b('invite/create',{});assert.equal((await b('invite/cancel',{})).status,200);assert.equal((await a('invite/preview',{value:inv2.code})).status,404);
- assert.equal((await a('reminders',{enabled:true,time:'09:00',timezone:'Asia/Tashkent'})).user.reminders,true);
+ const utcTime=new Date().toISOString().slice(11,16);
+ assert.equal((await a('reminders',{enabled:true,time:utcTime,timezone:'UTC'})).user.reminders,true);
+ assert.equal((await c('cron/reminders',undefined,{authorization:'Bearer wrong'})).status,403);
+ assert.equal((await c('cron/reminders',undefined,{authorization:'Bearer '+cfg.cronSecret})).sent,1);
+ assert.equal((await c('cron/reminders',undefined,{authorization:'Bearer '+cfg.cronSecret})).sent,0);
+ const expired=await b('invite/create',{});await db.query("UPDATE qalb.invites SET expires_at=now()-interval '1 minute'");assert.equal((await a('invite/preview',{value:expired.code})).status,404);
  assert.equal((await a('profile',{name:'invalid'},{origin:'https://evil.invalid'})).status,403);
  assert.equal((await c('telegram/webhook',{message:{chat:{type:'private',id:111},from:{id:111},text:'/reset'}},{'x-telegram-bot-api-secret-token':'wrong'})).status,403);
  assert.equal((await c('telegram/webhook',{message:{chat:{type:'private',id:111},from:{id:111},text:'/reset'}},{'x-telegram-bot-api-secret-token':cfg.webhookSecret})).status,200);

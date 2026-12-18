@@ -26,7 +26,7 @@ function steps(i){return '<div class="stepbar"><button class="back" data-act="ba
 const panel=body=>'<section class="panel">'+body+'</section>';
 const hero=()=>'<div class="hero"><span class="brand-mark large">♡</span><h1>Yangi Qalb</h1><p>'+t('tagline')+'</p></div>';
 const pairMark='<div class="pair-mark" aria-hidden="true"><span>♡</span><b>∞</b><span>♡</span></div>';
-function telegramButton(){return tg?.initData?btn('tgConnect','telegram','secondary'):config.botUsername?'<div class="widget-slot" id="widget"></div>':'<p class="fine">'+t('tgMissing')+'</p>';}
+function telegramButton(){return tg?.initData?btn(page==='login'?'telegram':'tgConnect','telegram','secondary'):config.botUsername?'<div class="widget-slot" id="widget"></div>':'<p class="fine">'+t('tgMissing')+'</p>';}
 function widget(){const slot=document.getElementById('widget');if(!slot)return;const s=document.createElement('script');s.async=true;s.src='https://telegram.org/js/telegram-widget.js?22';s.setAttribute('data-telegram-login',config.botUsername);s.setAttribute('data-size','large');s.setAttribute('data-radius','16');s.setAttribute('data-onauth','onTelegramAuth(user)');slot.append(s);}
 window.onTelegramAuth=async payload=>run(async()=>{const r=await api('telegram',{widget:payload});telegramResult(r);});
 function telegramResult(r){if(r.registrationRequired){verified=true;go('register');}else{setUser(r.user);route();}}

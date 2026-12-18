@@ -156,3 +156,9 @@ npm run dev
 **[Ishga tushirish va egasi bajaradigan sozlamalar](docs/SETUP.md)** — bot, HTTPS deploy, ma’lumotlar bazasi va eslatma schedule.
 
 Hozirgi testlar lokal sintetik Telegram imzolari bilan o'tgan. Haqiqiy bot, haqiqiy mobil Telegram, Vercel deploy, avatar upload, munosabat/nikoh sanalari, qurilma sessiyalari ro‘yxati va production maxfiylik auditi hali yakunlanmagan. 
+
+### Amaldagi Stage 01 interfeysi — mobil test skrinshotlari
+
+Kirish va juftlik taklifi (test ma’lumotlari bilan, 390 px ekran):
+
+<img src="docs/design/stage01-login.jpg" width="280" alt="Kirish ekrani"> <img src="docs/design/stage01-pair.jpg" width="280" alt="Juftlik taklifi ekrani">
