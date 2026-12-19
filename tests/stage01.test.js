@@ -18,14 +18,14 @@ test('Stage 01 integration: accounts, onboarding, couple flow, reminders, reset,
  assert.equal((await a('register',{username:'alpha1',password:'strong-password'})).status,200);
  assert.equal((await c('register',{username:'alpha1',password:'strong-password'})).status,409);
  assert.equal((await a('complete',{})).status,403);
- assert.equal((await a('telegram',{initData:signed(111)})).user.telegramLinked,true);
+ const linked=(await a('telegram',{initData:signed(111)})).user;assert.equal(linked.telegramLinked,true);assert.equal(linked.telegramAccount.name,'Test');assert.equal(linked.telegramAccount.id,'111');
  assert.equal((await c('telegram',{initData:signed(111)})).status,409);
  assert.equal((await b('telegram',{initData:signed(222)})).registrationRequired,true);
  assert.equal((await b('register',{username:'beta22',password:'strong-password'})).user.telegramLinked,true);
  for(const [x,name] of [[a,'Aziza'],[b,'Aziz']]){assert.equal((await x('profile',{name,gender:name==='Aziza'?'female':'male',birthDate:'2000-01-01',goal:'relationship',language:'uz'})).status,200);}
  const inv=await a('invite/create',{});assert.equal(inv.status,200);assert.match(inv.code,/^\d{6}$/);
  assert.equal((await a('invite/accept',{value:inv.code})).status,400);
- assert.equal((await b('invite/preview',{value:inv.code})).name,'Aziza');
+ assert.equal((await b('invite/preview',{value:inv.link})).name,'Aziza');
  assert.equal((await b('invite/accept',{value:inv.code})).user.partner.name,'Aziza');
  assert.equal((await a('me')).user.partner.name,'Aziz');
  assert.equal((await b('invite/accept',{value:inv.code})).status,404);
@@ -42,8 +42,12 @@ test('Stage 01 integration: accounts, onboarding, couple flow, reminders, reset,
  const expired=await b('invite/create',{});await db.query("UPDATE qalb.invites SET expires_at=now()-interval '1 minute'");assert.equal((await a('invite/preview',{value:expired.code})).status,404);
  assert.equal((await a('profile',{name:'invalid'},{origin:'https://evil.invalid'})).status,403);
  assert.equal((await c('telegram/webhook',{message:{chat:{type:'private',id:111},from:{id:111},text:'/reset'}},{'x-telegram-bot-api-secret-token':'wrong'})).status,403);
- assert.equal((await c('telegram/webhook',{message:{chat:{type:'private',id:111},from:{id:111},text:'/reset'}},{'x-telegram-bot-api-secret-token':cfg.webhookSecret})).status,200);
- const token=messages.at(-1).text.match(/#reset=([\w-]+)/)[1];assert.equal((await c('reset',{token,password:'new-password-123'})).status,200);
+ const bot=async text=>c('telegram/webhook',{message:{chat:{type:'private',id:111},from:{id:111},text}},{'x-telegram-bot-api-secret-token':cfg.webhookSecret});
+ assert.equal((await bot('/start')).status,200);assert.equal(messages.at(-1).reply_markup.is_persistent,true);assert.equal(messages.at(-1).reply_markup.keyboard[1][0],'🤍 Juftlik');
+ assert.equal((await bot('🤍 Juftlik')).status,200);assert.ok(messages.at(-1).reply_markup.inline_keyboard[0][0].web_app.url.endsWith('?view=pair'));
+ assert.equal((await bot('🔔 Eslatmalar')).status,200);assert.ok(messages.at(-1).reply_markup.inline_keyboard[0][0].web_app.url.endsWith('?view=reminders'));
+ assert.equal((await bot('🔑 Parolni tiklash')).status,200);
+ const token=messages.at(-1).reply_markup.inline_keyboard[0][0].url.match(/#reset=([\w-]+)/)[1];assert.equal((await c('reset',{token,password:'new-password-123'})).status,200);
  assert.equal((await a('me')).user,null);assert.equal((await c('reset',{token,password:'new-password-123'})).status,400);
  assert.equal((await a('login',{username:'alpha1',password:'new-password-123'})).status,200);
  assert.equal((await a('account/delete',{password:'new-password-123'})).status,200);assert.equal((await a('me')).user,null);
