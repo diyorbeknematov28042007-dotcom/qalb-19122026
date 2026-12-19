@@ -1,5 +1,5 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
-import {randomToken,keyed,equal,sha} from './security.js';
+import {randomToken,keyed,equal,sha,telegramProfile} from './security.js';
 const issuer='https://oauth.telegram.org';
 const redirectUri=cfg=>cfg.appUrl+'/api/telegram/oidc/callback';
 export const oidcEnabled=cfg=>!!(cfg.oidcClientId&&cfg.oidcClientSecret&&/^\d+$/.test(cfg.oidcClientId));
@@ -39,7 +39,7 @@ export async function verifyTelegramIdToken(token,clientId,fetcher=fetch){
  // The profile scope provides the explicit Telegram ID, allowing safe linking.
  const raw=claims.id;
  if(!(typeof raw==='string'||Number.isSafeInteger(raw))||!/^\d{1,16}$/.test(String(raw))||String(raw)==='0')throw Error('Missing Telegram profile ID');
- return {id:String(raw),fingerprint:sha(token)};
+ return {id:String(raw),fingerprint:sha(token),profile:telegramProfile(claims)};
 }
 export async function exchangeOidc(cfg,code,verifier,fetcher=fetch){
  if(typeof code!=='string'||!code||code.length>4000)throw Error('Missing authorization code');
