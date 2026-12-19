@@ -53,3 +53,10 @@ npm run test:ui
 - The website prefers OIDC when both values are present; the Telegram Mini App continues to validate signed initData. The legacy widget remains a fallback only when OIDC is not configured.
 - Server uses Authorization Code Flow with PKCE S256, a ten-minute signed HttpOnly state cookie bound to the current session, Telegram JWKS signature/claims validation and the explicit profile Telegram ID for account linking. No phone number scope is requested; bot messaging permission is requested for reminders, which are still opt-in in Qalb.
 - Official provider documentation: https://core.telegram.org/bots/telegram-login
+
+### Mobil va bot navigatsiyasi
+- Telegram safeAreaInset + contentSafeAreaInset va native CSS env insets hisobga olinadi. Fullscreen uchun yuqori/pastki fallback; viewport/safe area eventlarida yangilanadi. Reduce Motion sozlamasi hurmat qilinadi.
+- Botning /start yoki istalgan yangi xabarida eski buyruqlar ro‘yxati tozalanadi va matnli navigatsiya tugmalari chiqadi. Inline Web App tugmalari juftlik va eslatmalar sahifasiga yo‘naltiradi. Eski buyruqlar moslik uchun saqlangan.
+- Juftlik startapp URL ochilganda taklif sessiyada saqlanadi va autentifikatsiya/onboardingdan so‘ng avtomatik ko‘rsatiladi. Qo‘lda 6 xonali kod yoki to‘liq havolani kiritish muqobil yo‘l. Bog‘lanish faqat aniq rozilikdan keyin.
+- `qalb.accounts` va `qalb.telegram_proofs` jadvallariga nullable `telegram_profile jsonb` qo‘shildi; schema.sql idempotent. Faqat tasdiqlangan Telegram nomi va username, ID saqlanadi (telefon raqami yoki rasm yo‘q). Oldin bog‘langan hisob profilda yangilanishi mumkin; Bot API getChat ishlamasa Telegram ID ko‘rsatiladi.
+- `npm run test:ui` 390px fullscreen/320px sheet, avtomatik taklif, Telegram profil va sessiyani tekshiradi. Haqiqiy iPhone Telegram WebView alohida tasdiqlanishi kerak.
