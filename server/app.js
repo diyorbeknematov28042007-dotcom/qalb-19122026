@@ -1,6 +1,6 @@
 import {randomUUID,randomInt} from 'node:crypto';
 import {one} from './db.js';
-import {sha,keyed,equal,randomToken,passwordHash,passwordCheck,telegramIdentity} from './security.js';
+import {sha,keyed,equal,randomToken,passwordHash,passwordCheck,telegramIdentity,telegramProfile} from './security.js';
 import {oidcEnabled,startOidc,readOidcState,exchangeOidc} from './telegram-oidc.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const goals=['cycle','planning','pregnancy','relationship','support','wellness','fatherhood'];
@@ -11,30 +11,35 @@ function parseBirth(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))re
 function credentials(body){const username=clean(body.username,64).toLowerCase();if(!/^[a-z0-9_]{5,32}$/.test(username))fail(400,'Login 5–32 ta lotin harfi, raqam yoki _ dan iborat bo‘lsin.');if(typeof body.password!=='string'||body.password.length<8||body.password.length>128)fail(400,'Parol 8–128 belgidan iborat bo‘lsin.');return username;}
 async function readBody(req){if(req.body!==undefined){if(typeof req.body==='object'&&req.body&&!Array.isArray(req.body)){if(Buffer.byteLength(JSON.stringify(req.body))>16384)fail(413,'So‘rov juda katta.');return req.body;}try{if(typeof req.body!=='string'||Buffer.byteLength(req.body)>16384)fail(400,'Noto‘g‘ri so‘rov.');const b=JSON.parse(req.body);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Noto‘g‘ri so‘rov.');return b;}catch{fail(400,'Noto‘g‘ri so‘rov.');}}let input='';for await(const chunk of req){input+=chunk;if(Buffer.byteLength(input)>16384)fail(413,'So‘rov juda katta.');}try{const b=JSON.parse(input||'{}');if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Noto‘g‘ri so‘rov.');return b;}catch{fail(400,'Noto‘g‘ri so‘rov.');}}
 export function makeHandler(db,cfg,{fetcher=fetch}={}){
+ let botNavigationReady=false;
  const rate=async(key,limit,seconds=600)=>{const row=await one(db,`INSERT INTO qalb.rate_limits(key,count,expires_at) VALUES($1,1,now()+$2*interval '1 second') ON CONFLICT(key) DO UPDATE SET count=CASE WHEN qalb.rate_limits.expires_at<=now() THEN 1 ELSE qalb.rate_limits.count+1 END, expires_at=CASE WHEN qalb.rate_limits.expires_at<=now() THEN EXCLUDED.expires_at ELSE qalb.rate_limits.expires_at END RETURNING count`,[keyed(cfg.secret,key),seconds]);if(row.count>limit)fail(429,'Urinishlar ko‘p. Birozdan keyin qayta urinib ko‘ring.');};
  const userFor=async req=>{const token=cookies(req).qalb_session;if(!token)return null;return one(db,'SELECT a.* FROM qalb.accounts a JOIN qalb.sessions s ON s.user_id=a.id WHERE s.token_hash=$1 AND s.expires_at>now()',[sha(token)]);};
  const newSession=async(res,id,old)=>{const token=randomToken();await db.transaction(async tx=>{if(old)await tx.query('DELETE FROM qalb.sessions WHERE token_hash=$1',[sha(old)]);await tx.query("INSERT INTO qalb.sessions VALUES($1,$2,now()+interval '30 days')",[sha(token),id]);});res.setHeader('Set-Cookie',sessionCookie(cfg,token,2592000));};
- const publicUser=async u=>{if(!u)return null;const partner=await one(db,`SELECT a.id,a.name,m.couple_id FROM qalb.couple_members me JOIN qalb.couple_members m ON m.couple_id=me.couple_id AND m.user_id<>me.user_id JOIN qalb.accounts a ON a.id=m.user_id WHERE me.user_id=$1`,[u.id]);return {id:u.id,username:u.username,name:u.name,gender:u.gender,birthDate:u.birth_date?new Date(u.birth_date).toISOString().slice(0,10):null,goal:u.goal,language:u.language,telegramLinked:!!u.telegram_id,onboarded:u.onboarded,reminders:u.reminders,reminderTime:String(u.reminder_time).slice(0,5),timezone:u.timezone,partner};};
+ const publicUser=async u=>{if(!u)return null;const partner=await one(db,`SELECT a.id,a.name,m.couple_id FROM qalb.couple_members me JOIN qalb.couple_members m ON m.couple_id=me.couple_id AND m.user_id<>me.user_id JOIN qalb.accounts a ON a.id=m.user_id WHERE me.user_id=$1`,[u.id]);return {id:u.id,username:u.username,name:u.name,gender:u.gender,birthDate:u.birth_date?new Date(u.birth_date).toISOString().slice(0,10):null,goal:u.goal,language:u.language,telegramLinked:!!u.telegram_id,telegramAccount:u.telegram_id?{id:u.telegram_id,...(u.telegram_profile||{})}:null,onboarded:u.onboarded,reminders:u.reminders,reminderTime:String(u.reminder_time).slice(0,5),timezone:u.timezone,partner};};
  const requireUser=u=>{if(!u)fail(401,'Avval akkauntingizga kiring.');return u;};
  const ready=u=>{requireUser(u);if(!u.telegram_id||!u.name||!u.birth_date||!u.goal||!u.gender)fail(403,'Avval profilingizni to‘ldiring.');return u;};
  const telegram=async(method,payload)=>{if(!cfg.botToken)fail(503,'Telegram bot sozlanmagan.');const r=await fetcher('https://api.telegram.org/bot'+cfg.botToken+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});const j=await r.json();if(!r.ok||!j.ok)throw Error('Telegram API request failed');return j.result;};
- const lookupInvite=async(tx,value)=>{const v=clean(value,100).replace(/^invite_/,'');if(/^\d{6}$/.test(v))return one(tx,'SELECT i.*,a.name FROM qalb.invites i JOIN qalb.accounts a ON a.id=i.owner_id WHERE code_hash=$1 AND expires_at>now()',[keyed(cfg.secret,v)]);if(!/^[\w-]{43}$/.test(v))return null;return one(tx,'SELECT i.*,a.name FROM qalb.invites i JOIN qalb.accounts a ON a.id=i.owner_id WHERE token_hash=$1 AND expires_at>now()',[sha(v)]);};
+ const lookupInvite=async(tx,value)=>{let v=clean(value,500);
+  try{const link=new URL(v);if(link.protocol==='https:'&&link.hostname==='t.me'&&link.pathname.toLowerCase()==='/'+cfg.botUsername.toLowerCase())v=link.searchParams.get('startapp')||'';else if(link.origin===cfg.appUrl)v=link.searchParams.get('invite')||'';else return null;}catch{}
+  v=v.replace(/^invite_/,'');if(/^\d{6}$/.test(v))return one(tx,'SELECT i.*,a.name FROM qalb.invites i JOIN qalb.accounts a ON a.id=i.owner_id WHERE code_hash=$1 AND expires_at>now()',[keyed(cfg.secret,v)]);if(!/^[\w-]{43}$/.test(v))return null;return one(tx,'SELECT i.*,a.name FROM qalb.invites i JOIN qalb.accounts a ON a.id=i.owner_id WHERE token_hash=$1 AND expires_at>now()',[sha(v)]);};
  const applyIdentity=async(req,res,u,identity)=>{
    const existing=await one(db,'SELECT * FROM qalb.accounts WHERE telegram_id=$1',[identity.id]);
-   if(u?.telegram_id===identity.id)return {user:await publicUser(u)};
+   const meta=JSON.stringify(identity.profile||{});
+   if(u?.telegram_id===identity.id){const refreshed=await one(db,'UPDATE qalb.accounts SET telegram_profile=$1 WHERE id=$2 RETURNING *',[meta,u.id]);return {user:await publicUser(refreshed)};}
    if(u&&(u.telegram_id||existing))fail(409,'Bu Telegram akkauntini bog‘lab bo‘lmaydi.');
    const proof=randomToken();
-   try{await db.transaction(async tx=>{await tx.query("INSERT INTO qalb.telegram_replays VALUES($1,now()+interval '6 minutes')",[identity.fingerprint]);if(u){const linked=await one(tx,'UPDATE qalb.accounts SET telegram_id=$1 WHERE id=$2 AND telegram_id IS NULL RETURNING id',[identity.id,u.id]);if(!linked)fail(409,'Telegram allaqachon bog‘langan.');}else if(!existing)await tx.query("INSERT INTO qalb.telegram_proofs VALUES($1,$2,now()+interval '15 minutes')",[sha(proof),identity.id]);});}catch(e){if(e.code==='23505')fail(409,'Telegram tasdiqlovi ishlatilgan. Qayta oching.');throw e;}
+   try{await db.transaction(async tx=>{await tx.query("INSERT INTO qalb.telegram_replays VALUES($1,now()+interval '6 minutes')",[identity.fingerprint]);if(u){const linked=await one(tx,'UPDATE qalb.accounts SET telegram_id=$1,telegram_profile=$3 WHERE id=$2 AND telegram_id IS NULL RETURNING id',[identity.id,u.id,meta]);if(!linked)fail(409,'Telegram allaqachon bog‘langan.');}else if(!existing)await tx.query("INSERT INTO qalb.telegram_proofs(token_hash,telegram_id,expires_at,telegram_profile) VALUES($1,$2,now()+interval '15 minutes',$3)",[sha(proof),identity.id,meta]);});}catch(e){if(e.code==='23505')fail(409,'Telegram tasdiqlovi ishlatilgan. Qayta oching.');throw e;}
    if(u)return {user:await publicUser(await one(db,'SELECT * FROM qalb.accounts WHERE id=$1',[u.id]))};
-   if(existing){await newSession(res,existing.id,cookies(req).qalb_session);return {user:await publicUser(existing)};}
-   res.setHeader('Set-Cookie',sessionCookie(cfg,proof,900,'qalb_proof'));return {registrationRequired:true};
+   if(existing){const refreshed=await one(db,'UPDATE qalb.accounts SET telegram_profile=$1 WHERE id=$2 RETURNING *',[meta,existing.id]);await newSession(res,existing.id,cookies(req).qalb_session);return {user:await publicUser(refreshed)};}
+   res.setHeader('Set-Cookie',sessionCookie(cfg,proof,900,'qalb_proof'));return {registrationRequired:true,telegramAccount:{id:identity.id,...identity.profile}};
  };
  async function dispatch(req,res,path,b,u){
   const method=req.method, ip=String((process.env.VERCEL&&req.headers['x-vercel-forwarded-for'])||req.socket?.remoteAddress||'unknown').slice(0,100);
   if(method==='GET'&&path==='/config')return {botUsername:cfg.botUsername,telegramEnabled:!!cfg.botToken,oidcEnabled:oidcEnabled(cfg),appUrl:cfg.appUrl};
   if(method==='GET'&&path==='/me'){
    const proof=cookies(req).qalb_proof;
-   return {user:await publicUser(u),registrationPending:!u&&!!proof&&!!await one(db,'SELECT telegram_id FROM qalb.telegram_proofs WHERE token_hash=$1 AND expires_at>now()',[sha(proof)])};
+   const pending=!u&&proof?await one(db,'SELECT telegram_id,telegram_profile FROM qalb.telegram_proofs WHERE token_hash=$1 AND expires_at>now()',[sha(proof)]):null;
+   return {user:await publicUser(u),registrationPending:!!pending,registrationAccount:pending?{id:pending.telegram_id,...(pending.telegram_profile||{})}:null};
   }
   if(method==='POST'&&path==='/telegram/oidc/start'){
    if(!oidcEnabled(cfg))fail(503,'Telegram Login hali sozlanmagan.');
@@ -63,7 +68,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   if(method==='POST'&&path==='/register'){
    if(u)fail(409,'Avval joriy akkauntdan chiqing.');await rate('register:'+ip,12,3600);
    const username=credentials(b);const hash=await passwordHash(b.password);const id=randomUUID(),proof=cookies(req).qalb_proof;
-   try{await db.transaction(async tx=>{let tid=null;if(proof){const consumed=await one(tx,'DELETE FROM qalb.telegram_proofs WHERE token_hash=$1 AND expires_at>now() RETURNING telegram_id',[sha(proof)]);tid=consumed?.telegram_id||null;}await tx.query('INSERT INTO qalb.accounts(id,username,password_hash,telegram_id,language) VALUES($1,$2,$3,$4,$5)',[id,username,hash,tid,b.language==='ru'?'ru':'uz']);});}catch(e){if(e.code==='23505')fail(409,'Login yoki Telegram akkaunti band.');throw e;}
+   try{await db.transaction(async tx=>{let tid=null,meta=null;if(proof){const consumed=await one(tx,'DELETE FROM qalb.telegram_proofs WHERE token_hash=$1 AND expires_at>now() RETURNING telegram_id,telegram_profile',[sha(proof)]);tid=consumed?.telegram_id||null;meta=consumed?.telegram_profile?JSON.stringify(consumed.telegram_profile):null;}await tx.query('INSERT INTO qalb.accounts(id,username,password_hash,telegram_id,telegram_profile,language) VALUES($1,$2,$3,$4,$5,$6)',[id,username,hash,tid,meta,b.language==='ru'?'ru':'uz']);});}catch(e){if(e.code==='23505')fail(409,'Login yoki Telegram akkaunti band.');throw e;}
    await newSession(res,id);res.setHeader('Set-Cookie',[res.getHeader('Set-Cookie'),sessionCookie(cfg,'',0,'qalb_proof')]);return {user:await publicUser(await one(db,'SELECT * FROM qalb.accounts WHERE id=$1',[id]))};
   }
   if(method==='POST'&&path==='/login'){
@@ -72,6 +77,14 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   if(method==='POST'&&path==='/telegram'){
    await rate('telegram:'+ip,30);const identity=telegramIdentity(b,cfg.botToken);if(!identity)fail(401,'Telegram tasdiqlovi yaroqsiz. Mini App’ni qayta oching.');
    return applyIdentity(req,res,u,identity);
+  }
+  if(method==='POST'&&path==='/telegram/profile'){
+   requireUser(u);if(!u.telegram_id)fail(409,'Telegram bog‘lanmagan.');
+   await rate('telegram-profile:'+u.id,8,600);
+   if(b.initData){const identity=telegramIdentity({initData:b.initData},cfg.botToken);if(identity?.id===u.telegram_id){const updated=await one(db,'UPDATE qalb.accounts SET telegram_profile=$1 WHERE id=$2 RETURNING *',[JSON.stringify(identity.profile),u.id]);return {user:await publicUser(updated)};}}
+   // The bot obtains metadata for the already-linked private Telegram ID; no client-supplied ID.
+   try{const chat=await telegram('getChat',{chat_id:u.telegram_id});if(String(chat?.id)===u.telegram_id&&chat.type==='private'){const updated=await one(db,'UPDATE qalb.accounts SET telegram_profile=$1 WHERE id=$2 RETURNING *',[JSON.stringify(telegramProfile(chat)),u.id]);return {user:await publicUser(updated)};}}catch{}
+   return {user:await publicUser(u)};
   }
   if(method==='POST'&&path==='/logout'){const token=cookies(req).qalb_session;if(token)await db.query('DELETE FROM qalb.sessions WHERE token_hash=$1',[sha(token)]);res.setHeader('Set-Cookie',[sessionCookie(cfg,'',0),sessionCookie(cfg,'',0,'qalb_proof')]);return {ok:true};}
   if(method==='POST'&&path==='/profile'){
@@ -88,7 +101,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   if(method==='POST'&&(path==='/invite/preview'||path==='/invite/accept')){
    ready(u);await rate('invite-guess:'+u.id,12,600);
    const invite=await lookupInvite(db,b.value);if(!invite)fail(404,'Taklif topilmadi yoki muddati tugagan.');if(invite.owner_id===u.id)fail(400,'O‘zingizni taklif qila olmaysiz.');
-   if(path.endsWith('preview'))return {name:invite.name};
+   if(path.endsWith('preview')){if(await one(db,'SELECT user_id FROM qalb.couple_members WHERE user_id IN ($1,$2)',[u.id,invite.owner_id]))fail(409,'Juftlikdan biri allaqachon bog‘langan.');return {name:invite.name};}
    await db.transaction(async tx=>{
     await tx.query('SELECT id FROM qalb.accounts WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',[u.id,invite.owner_id]);
     const current=await lookupInvite(tx,b.value);if(!current||current.id!==invite.id)fail(409,'Taklif endi amal qilmaydi.');
@@ -104,11 +117,22 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   if(method==='POST'&&path==='/account/delete'){requireUser(u);await rate('delete:'+u.id,5);if(!await passwordCheck(b.password,u.password_hash))fail(403,'Parol noto‘g‘ri.');await db.transaction(async tx=>{await tx.query('SELECT id FROM qalb.accounts WHERE id=$1 FOR UPDATE',[u.id]);await tx.query('DELETE FROM qalb.couples WHERE id IN (SELECT couple_id FROM qalb.couple_members WHERE user_id=$1)',[u.id]);await tx.query('DELETE FROM qalb.accounts WHERE id=$1',[u.id]);});res.setHeader('Set-Cookie',sessionCookie(cfg,'',0));return {ok:true};}
   if(method==='POST'&&path==='/telegram/webhook'){
    if(!cfg.webhookSecret||!equal(req.headers['x-telegram-bot-api-secret-token'],cfg.webhookSecret))fail(403,'Forbidden');
-   const m=b.message;if(!m||m.chat?.type!=='private'||String(m.from?.id)!==String(m.chat?.id))return {ok:true};const id=String(m.from.id);const command=String(m.text||'').split(/\s+/)[0].split('@')[0];
-   const open={inline_keyboard:[[{text:'Yangi Qalb’ni ochish',web_app:{url:cfg.appUrl}}]]};
-   if(command==='/stop'){await db.query('UPDATE qalb.accounts SET reminders=false WHERE telegram_id=$1',[id]);await telegram('sendMessage',{chat_id:id,text:'Eslatmalar o‘chirildi.'});}
-   else if(command==='/reset'){await rate('bot-reset:'+id,5,3600);const a=await one(db,'SELECT id FROM qalb.accounts WHERE telegram_id=$1',[id]);if(a){const token=randomToken();await db.transaction(async tx=>{await tx.query('DELETE FROM qalb.resets WHERE user_id=$1',[a.id]);await tx.query("INSERT INTO qalb.resets VALUES($1,$2,now()+interval '10 minutes')",[sha(token),a.id]);});await telegram('sendMessage',{chat_id:id,text:'Parolni tiklash havolasi (10 daqiqa): '+cfg.appUrl+'/#reset='+token,link_preview_options:{is_disabled:true}});}else await telegram('sendMessage',{chat_id:id,text:'Avval akkauntingizni bog‘lang.',reply_markup:open});}
-   else if(command==='/start'||command==='/settings'||command==='/help'){await telegram('sendMessage',{chat_id:id,text:'Yangi Qalb 🌷\nIlovani ochish orqali profilingiz va eslatmalaringizni boshqaring. /stop — eslatmalarni o‘chirish, /reset — parolni tiklash.',reply_markup:open});}return {ok:true};
+   const m=b.message;if(!m||m.chat?.type!=='private'||String(m.from?.id)!==String(m.chat?.id))return {ok:true};
+   const id=String(m.from.id),raw=String(m.text||'').trim(),command=raw.split(/\s+/)[0].split('@')[0];
+   if(!botNavigationReady){try{await telegram('deleteMyCommands',{});botNavigationReady=true;}catch{}}
+   const labels={open:'🌷 Ilovani ochish',pair:'🤍 Juftlik',reminders:'🔔 Eslatmalar',reset:'🔑 Parolni tiklash',help:'❔ Yordam',stop:'🔕 Eslatmalarni o‘chirish'};
+   const keyboard={keyboard:[[labels.open],[labels.pair,labels.reminders],[labels.reset,labels.help]],resize_keyboard:true,is_persistent:true,input_field_placeholder:'Menyudan tanlang'};
+   const launch=(view='',text='Ilovani ochish')=>({inline_keyboard:[[{text,web_app:{url:cfg.appUrl+'/'+(view?'?view='+view:'')}}]]});
+   const send=(text,reply_markup=keyboard,extra={})=>telegram('sendMessage',{chat_id:id,text,reply_markup,...extra});
+   const reset=command==='/reset'||raw===labels.reset||(command==='/start'&&raw.split(/\s+/)[1]==='reset');
+   if(command==='/stop'||raw===labels.stop){await db.query('UPDATE qalb.accounts SET reminders=false WHERE telegram_id=$1',[id]);await send('Eslatmalar o‘chirildi.');}
+   else if(reset){await rate('bot-reset:'+id,5,3600);const a=await one(db,'SELECT id FROM qalb.accounts WHERE telegram_id=$1',[id]);if(a){const token=randomToken();await db.transaction(async tx=>{await tx.query('DELETE FROM qalb.resets WHERE user_id=$1',[a.id]);await tx.query("INSERT INTO qalb.resets VALUES($1,$2,now()+interval '10 minutes')",[sha(token),a.id]);});await send('Parolni tiklash uchun tugmani bosing. Havola 10 daqiqa amal qiladi.',{inline_keyboard:[[{text:'Parolni tiklash',url:cfg.appUrl+'/#reset='+token}]]},{link_preview_options:{is_disabled:true}});}else await send('Avval Yangi Qalb akkauntingizni bog‘lang.',launch());}
+   else if(raw===labels.open)await send('Yangi Qalb',launch());
+   else if(raw===labels.pair)await send('Juftingizni taklif qilish yoki taklifni qabul qilish.',launch('pair','Juftlikni ochish'));
+   else if(raw===labels.reminders||command==='/settings')await send('Eslatmalar va vaqt sozlamalari.',launch('reminders','Eslatmalarni ochish'));
+   else if(raw===labels.help||command==='/help')await send('Ilovani ochish, juftingizni qo‘shish, eslatmalarni sozlash va parolni tiklash uchun menyudagi tugmalardan foydalaning.');
+   else{await send('Yangi Qalb’ga xush kelibsiz 🌷\nQuyidagi tugmalardan foydalaning.');}
+   return {ok:true};
   }
   if((method==='GET'||method==='POST')&&path==='/cron/reminders'){
    if(!cfg.cronSecret||!equal(req.headers.authorization,'Bearer '+cfg.cronSecret))fail(403,'Forbidden');
