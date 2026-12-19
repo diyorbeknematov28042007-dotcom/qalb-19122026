@@ -71,6 +71,19 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   if(method==='POST'&&path==='/password'){requireUser(u);await rate('password:'+u.id,6);if(!await passwordCheck(b.current,u.password_hash))fail(403,'Joriy parol noto‘g‘ri.');credentials({username:u.username,password:b.password});const h=await passwordHash(b.password);await db.transaction(async tx=>{await tx.query('UPDATE qalb.accounts SET password_hash=$1 WHERE id=$2',[h,u.id]);await tx.query('DELETE FROM qalb.sessions WHERE user_id=$1',[u.id]);});await newSession(res,u.id);return {ok:true};}
   if(method==='POST'&&path==='/reset'){await rate('reset:'+ip,10);credentials({username:'reset_user',password:b.password});if(typeof b.token!=='string'||!/^[-\w]{43}$/.test(b.token))fail(400,'Tiklash havolasi yaroqsiz.');const h=await passwordHash(b.password);await db.transaction(async tx=>{const token=await one(tx,'DELETE FROM qalb.resets WHERE token_hash=$1 AND expires_at>now() RETURNING user_id',[sha(b.token)]);if(!token)fail(400,'Tiklash havolasi yaroqsiz.');await tx.query('UPDATE qalb.accounts SET password_hash=$1 WHERE id=$2',[h,token.user_id]);await tx.query('DELETE FROM qalb.sessions WHERE user_id=$1',[token.user_id]);await tx.query('DELETE FROM qalb.resets WHERE user_id=$1',[token.user_id]);});res.setHeader('Set-Cookie',sessionCookie(cfg,'',0));return {ok:true};}
   if(method==='POST'&&path==='/account/delete'){requireUser(u);await rate('delete:'+u.id,5);if(!await passwordCheck(b.password,u.password_hash))fail(403,'Parol noto‘g‘ri.');await db.transaction(async tx=>{await tx.query('SELECT id FROM qalb.accounts WHERE id=$1 FOR UPDATE',[u.id]);await tx.query('DELETE FROM qalb.couples WHERE id IN (SELECT couple_id FROM qalb.couple_members WHERE user_id=$1)',[u.id]);await tx.query('DELETE FROM qalb.accounts WHERE id=$1',[u.id]);});res.setHeader('Set-Cookie',sessionCookie(cfg,'',0));return {ok:true};}
+  // One-time deployment bootstrap. Disabled unless a separate setup secret is present.
+  if(method==='POST'&&path==='/telegram/setup'){
+   const setupSecret=process.env.BOT_SETUP_SECRET;
+   if(!setupSecret||!equal(req.headers.authorization,'Bearer '+setupSecret))fail(403,'Forbidden');
+   if(!cfg.botToken||!cfg.webhookSecret||!cfg.botUsername||!cfg.appUrl.startsWith('https://'))fail(503,'Telegram sozlanmagan.');
+   const bot=await telegram('getMe',{});
+   if(String(bot.username).toLowerCase()!==cfg.botUsername.toLowerCase())fail(409,'Telegram bot username va token mos emas.');
+   await telegram('setWebhook',{url:cfg.appUrl+'/api/telegram/webhook',secret_token:cfg.webhookSecret,allowed_updates:['message'],drop_pending_updates:false});
+   await telegram('setChatMenuButton',{menu_button:{type:'web_app',text:'Yangi Qalb',web_app:{url:cfg.appUrl}}});
+   await telegram('setMyCommands',{commands:[{command:'start',description:'Yangi Qalb’ni ochish'},{command:'settings',description:'Eslatmalar va sozlamalar'},{command:'stop',description:'Eslatmalarni o‘chirish'},{command:'reset',description:'Parolni tiklash'},{command:'help',description:'Yordam'}]});
+   const webhook=await telegram('getWebhookInfo',{}),menu=await telegram('getChatMenuButton',{});
+   return {ok:true,username:bot.username,webhookUrl:webhook.url,menuUrl:menu.web_app?.url,pendingUpdates:webhook.pending_update_count};
+  }
   if(method==='POST'&&path==='/telegram/webhook'){
    if(!cfg.webhookSecret||!equal(req.headers['x-telegram-bot-api-secret-token'],cfg.webhookSecret))fail(403,'Forbidden');
    const m=b.message;if(!m||m.chat?.type!=='private'||String(m.from?.id)!==String(m.chat?.id))return {ok:true};const id=String(m.from.id);const command=String(m.text||'').split(/\s+/)[0].split('@')[0];
@@ -93,7 +106,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
  }
  return async(req,res)=>{
   res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
-  try{const url=new URL(req.url,cfg.appUrl),path=(url.pathname==='/api/index'&&url.searchParams.get('route'))?'/'+url.searchParams.get('route'):url.pathname.replace(/^\/api(?=\/|$)/,'');const external=path==='/telegram/webhook'||path==='/cron/reminders';
+  try{const url=new URL(req.url,cfg.appUrl),path=(url.pathname==='/api/index'&&url.searchParams.get('route'))?'/'+url.searchParams.get('route'):url.pathname.replace(/^\/api(?=\/|$)/,'');const external=path==='/telegram/webhook'||path==='/telegram/setup'||path==='/cron/reminders';
    if(req.method==='POST'&&!external&&req.headers.origin!==cfg.appUrl)fail(403,'So‘rov manbasi ruxsat etilmagan.');
    if(req.method==='POST'&&String(req.headers['content-type']||'').split(';')[0]!=='application/json')fail(415,'JSON talab qilinadi.');
    const b=req.method==='POST'?await readBody(req):{};const u=external?null:await userFor(req);const result=await dispatch(req,res,path,b,u);res.statusCode=200;res.end(JSON.stringify(result));
