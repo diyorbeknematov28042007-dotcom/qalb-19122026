@@ -10,7 +10,7 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'test-key',alg:'RS256',use:'s
 const cfg={production:false,secret:'test-app-secret-012345678901234',oidcClientId:'1234567',oidcClientSecret:'test-only'};
 const encode=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 const now=()=>Math.floor(Date.now()/1000);
-function token(extra={},head={}){const h=encode({alg:'RS256',kid:jwk.kid,...head}),p=encode({iss:'https://oauth.telegram.org',aud:cfg.oidcClientId,sub:'oidc-subject',id:987654321,iat:now(),exp:now()+300,...extra});return h+'.'+p+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url');}
+function token(extra={},head={}){const h=encode({alg:'RS256',kid:jwk.kid,...head}),p=encode({iss:'https://oauth.telegram.org',aud:cfg.oidcClientId,sub:'oidc-subject',id:987654321,name:'Telegram Test',preferred_username:'tg_test',iat:now(),exp:now()+300,...extra});return h+'.'+p+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url');}
 const keys=async()=>({ok:true,json:async()=>({keys:[jwk]})});
 test('OIDC JWT validates signature and issuer/audience/time/profile ID',async()=>{
  assert.equal((await verifyTelegramIdToken(token(),cfg.oidcClientId,keys)).id,'987654321');
@@ -42,11 +42,11 @@ test('OIDC redirect: PKCE, state, proof registration, existing login, cookie bin
   assert.equal(exchanges,0);
   state=await begin(a);
   assert.match((await a(callback(state))).location,/#telegram_register$/);
-  assert.equal((await a('me')).body.registrationPending,true);
+  assert.equal((await a('me')).body.registrationPending,true);assert.equal((await a('me')).body.registrationAccount.username,'tg_test');
   assert.match((await a(callback(state))).location,/#telegram_error$/);
   assert.equal(exchanges,1);
   assert.equal((await a('register',{username:'oidc_test',password:'long-password-123'})).body.user.telegramLinked,true);
-  assert.equal((await a('me')).body.registrationPending,false);
+  assert.equal((await a('me')).body.registrationPending,false);assert.equal((await a('me')).body.user.telegramAccount.name,'Telegram Test');
   assert.equal((await a('logout',{})).status,200);
   state=await begin(a);
   assert.equal((await a(callback(state))).location,cfg.appUrl+'/');
