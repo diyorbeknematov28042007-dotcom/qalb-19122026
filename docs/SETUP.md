@@ -89,3 +89,10 @@ npm run test:ui
 - Suhbat yozish rejimida butun chat VisualViewport va Telegram viewport balandligining kichigiga moslanadi. VisualViewport scroll/resize hodisalari va Telegram safe-area hodisalari qayta o‘lchanadi; yozish paneli klaviatura ustida 8px oraliq bilan turadi.
 - Faqat xabarlar ro‘yxati scroll qilinadi, oxirgi xabar yozishni boshlaganda ko‘rinadi. Yuborish tugmasi input fokusini saqlaydi; javob kutayotganda yangi yozilgan matn o‘chirilmaydi. Klaviatura yopilganda navigatsiya qaytadi.
 - \`npm run test:chat-viewport\` (Playwright) 550px/430px viewportlar, Telegram resize, VisualViewport pan, yuborish fokusini va navigatsiya tiklanishini tekshiradi.
+
+### Mobil rasm yuklash
+- Profil va wishlist uchun yashirin input.click() o‘rniga bevosita bosiladigan native file input ishlatiladi. Har tanlovdan keyin input reset qilinadi; ayni faylni qayta tanlash mumkin. Wishlist oldindan ko‘rinishi, tayyorlanish/saqlash holati va aniq xatolik ko‘rsatadi.
+- JPEG, PNG, WebP, HEIC/HEIF va brauzer ocha oladigan boshqa formatlar qurilmada JPEG ga o‘giriladi (fayl ≤40 MB, o‘lcham ≤70 MP); avatar 144px/12k, wishlist 640px/190k chegaralariga avtomatik kichrayadi. Asl foto serverga uzatilmaydi.
+- Native HEIC decode ishlamasa \`heic-to@1.6.7\` CSP build faqat kerak bo‘lganda lokal modul sifatida yuklanadi; \`npm run vendor\` unmodified module va LGPL-3.0 litsenziyani public/vendor ga ko‘chiradi. Manba: https://github.com/hoppergee/heic-to ; npm arxiv: https://registry.npmjs.org/heic-to/-/heic-to-1.6.7.tgz ; libheif manba: https://github.com/strukturag/libheif . Faqat image va worker uchun blob: manbasi CSP da ruxsat etiladi, unsafe-eval qo‘shilmaydi.
+- Telegram iOS gallery ochilmasa, shu sahifani tashqi brauzerda ochish uchun muqobil tugma mavjud (brauzer sessiyasi alohida bo‘lishi mumkin).
+- UI smoke testi HEIC fixture, ikki marta native chooser, buzilgan rasmni qayta tanlash va juftlikda saqlangan rasmni ko‘rishni tekshiradi.

@@ -1,4 +1,5 @@
 import {createStage2,avatarMarkup} from './stage2.js';
+import {prepareImage,IMAGE_ACCEPT} from './image-upload.js';
 const root=document.querySelector('#screen'),langButton=document.querySelector('#lang'),appShell=document.querySelector('.app'),notice=document.querySelector('#notice'),mainNav=document.querySelector('#main-nav'),profileNav=document.querySelector('#profile-nav');
 const tg=window.Telegram?.WebApp;
 const isMini=!!(tg?.initData||(tg?.platform&&tg.platform!=='unknown'));
@@ -54,6 +55,7 @@ function setUser(u){user=u;if(u)registrationAccount=null;if(u?.language){languag
 const stage2=createStage2({root,nav:mainNav,api,go,getUser:()=>user,getLanguage:()=>language,paint:()=>render(),notice:showNotice});
 profileNav.addEventListener('click',()=>go('profile'));
 appShell.querySelector('.brand a').addEventListener('click',e=>{if(user?.onboarded){e.preventDefault();go('home');}});
+let avatarRequest=0,avatarUploading=false;
 let keyboardTimer,profileReturn='home',viewportFrame=0,restingHeight=0;
 function keyboardInsets(){
  const vv=window.visualViewport,focus=document.activeElement,focused=focus?.matches('textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=search],input[type=tel],input[type=url],input[type=number]');
@@ -108,7 +110,7 @@ async function refreshTelegramAccount(force=false){
  if(refreshingAccount||!user?.telegramLinked||(!force&&user.telegramAccount?.name))return;
  refreshingAccount=true;const id=user.id;
  try{const result=await api('telegram/profile',{...(tg?.initData?{initData:tg.initData}:{})});
- if(user?.id===id&&result.user){setUser(result.user);if(page==='profile')render();}}
+ if(user?.id===id&&result.user){setUser(result.user);if(page==='profile'){const card=root.querySelector('.telegram-account');if(card)card.outerHTML=telegramCard(user.telegramAccount,'tgAccount',true);}}}
  catch{}finally{refreshingAccount=false;}
 }
 function telegramCard(account,title='tgAccount',refresh=false){if(!account)return '';
@@ -163,7 +165,7 @@ function render(){
  else if(page==='invite-loading')html=panel('<div class="loading compact"><span class="pair-mark loading-heart" aria-hidden="true">♡</span><span class="loading-dots"><i></i><i></i><i></i></span><p>'+t('inviteLoading')+'</p></div>');
  else if(page==='preview')html=panel(pairMark+header('inviteTitle')+'<h2 class="invite-name">'+esc(preview?.name)+'</h2><p>'+t('privacy')+'</p><div class="form">'+btn('accept','accept')+btn('reject','reject','secondary')+error+'</div>');
  else if(page==='ready')html=panel('<div class="hero"><span class="brand-mark large">✓</span></div>'+header('ready','readyDesc')+btn('openHome','home'));
- else if(page==='profile')html='<div class="profile-return"><button type="button" class="secondary" data-act="profile-back">‹ '+t('back')+'</button><h1>'+t('profile')+'</h1></div>'+panel('<div class="profile-head"><span class="avatar">'+avatarMarkup(user)+'</span><div><h1>'+esc(user.name)+'</h1><p>@'+esc(user.username)+'</p></div></div>'+'<div class="avatar-actions"><button class="secondary" data-act="avatar-pick">'+t(user.avatar?'avatarChange':'avatarAdd')+'</button>'+(user.avatar?btn('avatarRemove','avatar-remove','link'):'')+'<input type="file" id="avatar-file" accept="image/*" hidden></div><p class="avatar-privacy">'+t('avatarPrivacy')+'</p>'+telegramCard(user.telegramAccount,'tgAccount',true)+'<div class="row-line"><span>'+t('goal')+'</span><b>'+esc(t(user.goal))+'</b></div>'+btn('edit','edit','secondary'))+panel('<h1>'+ (user.partner?t('paired'):t('pairHeading'))+'</h1>'+(user.partner?'<p>'+esc(user.partner.name)+'</p>'+btn('leave','leave','secondary'):btn('pair','pair','secondary')))+panel('<h1>'+t('notify')+'</h1><div class="row-line"><span>'+ (user.reminders?esc(user.reminderTime):t('reminderOff'))+'</span><b>'+ (user.reminders?t('reminderOn'):'—')+'</b></div>'+btn('reminderSettings','reminders','secondary'))+panel('<h1>'+t('security')+'</h1><div class="form">'+btn('changePassword','password','secondary')+btn('logout','logout','secondary')+btn('delete','delete','danger')+'</div>');
+ else if(page==='profile')html='<div class="profile-return"><button type="button" class="secondary" data-act="profile-back">‹ '+t('back')+'</button><h1>'+t('profile')+'</h1></div>'+panel('<div class="profile-head"><span class="avatar">'+avatarMarkup(user)+'</span><div><h1>'+esc(user.name)+'</h1><p>@'+esc(user.username)+'</p></div></div>'+'<div class="avatar-actions"><label class="secondary image-picker"><span>'+t(user.avatar?'avatarChange':'avatarAdd')+'</span><input type="file" id="avatar-file" accept="'+IMAGE_ACCEPT+'" aria-label="'+t(user.avatar?'avatarChange':'avatarAdd')+'"></label>'+(user.avatar?btn('avatarRemove','avatar-remove','link'):'')+'</div><div class="image-status" id="avatar-upload-status" role="status" aria-live="polite"></div>'+(tg?.platform==='ios'?'<button type="button" class="link image-browser" data-act="avatar-browser">'+(language==='ru'?'Если галерея не открывается, откройте в браузере':'Galereya ochilmasa, brauzerda oching')+'</button>':'')+'<p class="avatar-privacy">'+t('avatarPrivacy')+'</p>'+telegramCard(user.telegramAccount,'tgAccount',true)+'<div class="row-line"><span>'+t('goal')+'</span><b>'+esc(t(user.goal))+'</b></div>'+btn('edit','edit','secondary'))+panel('<h1>'+ (user.partner?t('paired'):t('pairHeading'))+'</h1>'+(user.partner?'<p>'+esc(user.partner.name)+'</p>'+btn('leave','leave','secondary'):btn('pair','pair','secondary')))+panel('<h1>'+t('notify')+'</h1><div class="row-line"><span>'+ (user.reminders?esc(user.reminderTime):t('reminderOff'))+'</span><b>'+ (user.reminders?t('reminderOn'):'—')+'</b></div>'+btn('reminderSettings','reminders','secondary'))+panel('<h1>'+t('security')+'</h1><div class="form">'+btn('changePassword','password','secondary')+btn('logout','logout','secondary')+btn('delete','delete','danger')+'</div>');
  else if(page==='reminders')html=panel(header('notify','notifyDesc')+form('reminders','<label class="row-line">'+t('dailyReminder')+'<input class="toggle" type="checkbox" name="enabled" '+(user.reminders?'checked':'')+'></label>'+field('time','time',user.reminderTime,'time')+'<label class="row-line">'+t('coupleNotifications')+'<input class="toggle" type="checkbox" name="coupleEnabled" '+(user.coupleNotifications!==false?'checked':'')+'></label><p class="fine">'+t('coupleNotifyHint')+'</p>'+submit('save'))+btn('back','profile','link'));
  else if(page==='edit')html=panel(header('edit')+form('edit',field('name','nameField',user.name,'text','maxlength="50"')+'<div class="field"><label for="gender">'+t('gender')+'</label><select name="gender" id="gender">'+['female','male','other'].map(v=>'<option value="'+v+'" '+(user.gender===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+field('birthDate','birth',user.birthDate,'date','min="1900-01-01" max="'+new Date().toISOString().slice(0,10)+'"')+'<div class="field"><label for="goal">'+t('goal')+'</label><select name="goal" id="goal">'+['cycle','planning','pregnancy','relationship','support','wellness','fatherhood'].map(v=>'<option value="'+v+'" '+(user.goal===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+submit('save'))+btn('back','profile','link'));
  else if(page==='password')html=panel(header('changePassword')+form('password',field('current','currentPassword','','password','autocomplete="current-password"')+field('password','newPassword','','password','autocomplete="new-password" minlength="8"')+field('confirm','confirm','','password','autocomplete="new-password" minlength="8"')+submit('save'))+btn('back','profile','link'));
@@ -190,7 +192,8 @@ root.addEventListener('submit',event=>{event.preventDefault();const f=event.targ
  }},f.querySelector('button[type=submit]'));});
 root.addEventListener('click',event=>{const b=event.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='eye'){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.innerHTML=eyeIcon(input.type==='password');b.setAttribute('aria-label',t(input.type==='password'?'show':'hide'));return;}
  if(a==='profile-back'){go(profileReturn);return;}
- if(a==='avatar-pick'){root.querySelector('#avatar-file')?.click();return;}
+ if(a==='avatar-browser'){const u=new URL(location.origin);u.searchParams.set('view','profile');try{if(typeof tg?.openLink==='function')tg.openLink(u.href);else location.href=u.href;}catch{location.href=u.href;}return;}
+ 
  if(['login','register','forgot','home','calendar','couple','services','profile','pair','code','edit','password','delete','reminders'].includes(a)){if(a==='pair')onboarding=!!user&&!user.onboarded;go(a);return;}
  if(a==='back'){const back={register:'login',telegram:'login',name:'telegram',about:'name',goal:'about',pair:'goal'};if(page==='telegram')return run(async()=>{await api('logout',{});user=null;go('login');});go(back[page]||'profile');return;}
  run(async()=>{if(a==='telegram-oidc'){const {url}=await api('telegram/oidc/start',{});location.assign(url);}
@@ -204,23 +207,25 @@ root.addEventListener('click',event=>{const b=event.target.closest('[data-act]')
  else if(a==='reject'){clearPending();go(onboarding?'pair':'couple');}
  else if(a==='complete'){clearPending();await complete();}
  else if(a==='leave'){if(window.confirm(t('leaveConfirm'))){setUser((await api('couple/leave',{})).user);invite=null;stage2.reset();go('couple');}}
- else if(a==='avatar-remove'){setUser((await api('profile/avatar',{avatar:null})).user);stage2.reset();render();showNotice(t('saved'));}
+ else if(a==='avatar-remove'){if(avatarUploading)return;setUser((await api('profile/avatar',{avatar:null})).user);stage2.reset();render();showNotice(t('saved'));}
  else if(a==='refresh-telegram'){await refreshTelegramAccount(true);showNotice(t('saved'));}
  else if(a==='logout'){await api('logout',{});user=null;verified=false;registrationAccount=null;invite=null;go('login');}
  },b);
 });
-root.addEventListener('change',event=>{
- const input=event.target;if(input.id!=='avatar-file'||!input.files?.[0])return;const file=input.files[0];
- run(async()=>{
-  if(!file.type.startsWith('image/')||file.size>15*1024*1024)throw Error(t('avatarInvalid'));
-  const source=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-  const im=await new Promise((resolve,reject)=>{const a=new Image();a.onload=()=>resolve(a);a.onerror=()=>reject(Error(t('avatarInvalid')));a.src=source;});
-  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=canvas.height=144;
-  const side=Math.min(im.naturalWidth,im.naturalHeight);if(side<1)throw Error(t('avatarInvalid'));
-  ctx.fillStyle='#f5d9e4';ctx.fillRect(0,0,144,144);ctx.drawImage(im,(im.naturalWidth-side)/2,(im.naturalHeight-side)/2,side,side,0,0,144,144);
-  let avatar='';for(let q=.86;q>=.3;q-=.1){avatar=canvas.toDataURL('image/jpeg',q);if(avatar.length<=12000)break;}if(avatar.length>12000)throw Error(t('avatarInvalid'));
-  setUser((await api('profile/avatar',{avatar})).user);stage2.reset();render();showNotice(t('saved'));
- });
+root.addEventListener('change',async event=>{
+ const input=event.target;if(input.id!=='avatar-file'||!input.files?.[0]||avatarUploading)return;
+ const file=input.files[0],id=user?.id,request=++avatarRequest;input.value='';avatarUploading=true;input.disabled=true;
+ const status=root.querySelector('#avatar-upload-status');const remove=root.querySelector('[data-act="avatar-remove"]');if(remove)remove.disabled=true;
+ const writeStatus=(msg,error=false)=>{if(status?.isConnected){status.textContent=msg;status.classList.toggle('image-error',error);}};
+ writeStatus(language==='ru'?'Подготовка фото…':'Rasm tayyorlanmoqda…');
+ try{
+  const avatar=await prepareImage(file,{square:true,maxSide:144,maxChars:12000,background:'#f5d9e4'});
+  if(request!==avatarRequest||user?.id!==id)return;
+  writeStatus(language==='ru'?'Сохранение…':'Rasm saqlanmoqda…');
+  const response=await api('profile/avatar',{avatar});
+  if(request!==avatarRequest||user?.id!==id)return;setUser(response.user);stage2.reset();render();showNotice(t('saved'));
+ }catch(e){const msg=e.code==='large'?(language==='ru'?'Фото слишком большое. Выберите до 40 МБ.':'Rasm juda katta. 40 MB gacha rasm tanlang.'):e.code?t('avatarInvalid'):e.message||t('avatarInvalid');writeStatus(msg,true);if(!status?.isConnected)showNotice(msg);}
+ finally{if(request===avatarRequest){avatarUploading=false;input.disabled=false;if(remove)remove.disabled=false;}}
 });
 langButton.addEventListener('click',()=>{language=language==='uz'?'ru':'uz';localStorage.setItem('qalb-lang',language);render();if(user?.name)api('profile',{language}).catch(()=>{});});
 (async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);const oidcResult=location.hash;if(oidcResult==='#telegram_register'||oidcResult==='#telegram_error'){history.replaceState(null,'',location.pathname+location.search);if(oidcResult==='#telegram_register'&&m.registrationPending){verified=true;registrationAccount=m.registrationAccount;go('register');}else{route();showNotice(language==='ru'?'Не удалось подтвердить Telegram. Попробуйте снова.':'Telegram tasdiqlanmadi. Qayta urinib ko‘ring.');}}else if(resetToken)go('reset');else if(!(await handleWidgetAuth())){if(m.registrationPending&&!user){verified=true;registrationAccount=m.registrationAccount;go('register');}else route();}refreshTelegramAccount();}catch(e){route();showNotice(e.message);}})();

@@ -6,3 +6,6 @@ node_modules/
 coverage/
 .DS_Store
 .vercel/
+
+# Unmodified HEIC decoder copied from locked npm dependency during build.
+public/vendor/
