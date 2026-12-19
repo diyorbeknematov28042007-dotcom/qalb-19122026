@@ -26,7 +26,7 @@ function steps(i){return '<div class="stepbar"><button class="back" data-act="ba
 const panel=body=>'<section class="panel">'+body+'</section>';
 const hero=()=>'<div class="hero"><span class="brand-mark large">♡</span><h1>Yangi Qalb</h1><p>'+t('tagline')+'</p></div>';
 const pairMark='<div class="pair-mark" aria-hidden="true"><span>♡</span><b>∞</b><span>♡</span></div>';
-function telegramButton(){return tg?.initData?btn(page==='login'?'telegram':'tgConnect','telegram','secondary'):config.botUsername?'<div class="widget-slot" id="widget"></div>':'<p class="fine">'+t('tgMissing')+'</p>';}
+function telegramButton(){return tg?.initData?btn(page==='login'?'telegram':'tgConnect','telegram','secondary'):config.oidcEnabled?btn(page==='login'?'telegram':'tgConnect','telegram-oidc','secondary'):config.botUsername?'<div class="widget-slot" id="widget"></div>':'<p class="fine">'+t('tgMissing')+'</p>';}
 // Redirect-mode avoids the legacy widget's eval-based data-onauth callback.
 // Return the signed data in a fragment, not a server URL, and bind it to this tab.
 function widget(){
@@ -86,7 +86,8 @@ root.addEventListener('submit',event=>{event.preventDefault();const f=event.targ
 root.addEventListener('click',event=>{const b=event.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='eye'){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=t(input.type==='password'?'show':'hide');return;}
  if(['login','register','forgot','profile','pair','code','edit','password','delete'].includes(a)){if(a==='pair')onboarding=!!user&&!user.onboarded;go(a);return;}
  if(a==='back'){const back={register:'login',telegram:'login',name:'telegram',about:'name',goal:'about',pair:'goal'};if(page==='telegram')return run(async()=>{await api('logout',{});user=null;go('login');});go(back[page]||'profile');return;}
- run(async()=>{if(a==='telegram'){if(!tg?.initData)throw Error(t('tgMissing'));telegramResult(await api('telegram',{initData:tg.initData}));}
+ run(async()=>{if(a==='telegram-oidc'){const {url}=await api('telegram/oidc/start',{});location.assign(url);}
+ else if(a==='telegram'){if(!tg?.initData)throw Error(t('tgMissing'));telegramResult(await api('telegram',{initData:tg.initData}));}
  else if(a.startsWith('goal:')){setUser((await api('profile',{goal:a.split(':')[1]})).user);go(pendingInvite?'code':'pair');}
  else if(a==='create-invite'){invite=await api('invite/create',{});render();}
  else if(a==='cancel-invite'){await api('invite/cancel',{});invite=null;render();}
@@ -100,4 +101,5 @@ root.addEventListener('click',event=>{const b=event.target.closest('[data-act]')
  });
 });
 langButton.addEventListener('click',()=>{language=language==='uz'?'ru':'uz';localStorage.setItem('qalb-lang',language);render();if(user?.name)api('profile',{language}).catch(()=>{});});
-(async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);if(resetToken)go('reset');else if(!(await handleWidgetAuth()))route();}catch(e){route();showNotice(e.message);}})();
+(async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);const oidcResult=location.hash;if(oidcResult==='#telegram_register'||oidcResult==='#telegram_error'){history.replaceState(null,'',location.pathname+location.search);if(oidcResult==='#telegram_register'&&m.registrationPending){verified=true;go('register');}else{route();showNotice(language==='ru'?'Не удалось подтвердить Telegram. Попробуйте снова.':'Telegram tasdiqlanmadi. Qayta urinib ko‘ring.');}}else if(resetToken)go('reset');else if(!(await handleWidgetAuth()))route();}catch(e){route();showNotice(e.message);}})();
+
