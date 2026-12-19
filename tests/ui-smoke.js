@@ -16,15 +16,16 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,colorScheme:'light',reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  // A synthetic Telegram object is used only in this test; production checks real signatures.
- const data={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:999999,first_name:'UI Test'})};
- const key=createHmac('sha256','WebAppData').update(cfg.botToken).digest(),hash=createHmac('sha256',key).update(Object.entries(data).sort().map(([k,v])=>k+'='+v).join('\n')).digest('hex');
- const initData=new URLSearchParams({...data,hash}).toString();
- await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:'window.Telegram={WebApp:{initData:'+JSON.stringify(initData)+',ready(){},expand(){}}};'}));
+ function mockTelegram(id,first_name,start_param='',fullscreen=true){const data={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name,username:'user_'+id}),...(start_param?{start_param}:{})};const key=createHmac('sha256','WebAppData').update(cfg.botToken).digest(),hash=createHmac('sha256',key).update(Object.entries(data).sort().map(([k,v])=>k+'='+v).join('\n')).digest('hex');const initData=new URLSearchParams({...data,hash}).toString();return 'window.Telegram={WebApp:{initData:'+JSON.stringify(initData)+',initDataUnsafe:'+JSON.stringify({start_param})+',isFullscreen:'+fullscreen+',safeAreaInset:{top:'+(fullscreen?47:0)+',bottom:34,left:0,right:0},contentSafeAreaInset:{top:'+(fullscreen?48:0)+',bottom:0,left:0,right:0},viewportHeight:844,ready(){},expand(){},onEvent(){}}};';}
+ await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:mockTelegram(999999,'UI Test')}));
  await page.goto(cfg.appUrl);
  await page.getByRole('heading',{name:'Kirish'}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-login.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- await page.getByRole('button',{name:'Ro‘yxatdan o‘tish'}).click();
+ assert.ok(await page.locator('.brand').evaluate(e=>e.getBoundingClientRect().top>=95));
+ assert.ok(await page.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight-34));
+ assert.equal(await page.locator('[data-act="telegram"] svg').count(),1);
+ await page.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).click();
  await page.locator('#username').fill('ui_test');
  await page.locator('#password').fill('strong-pass-123');
  await page.locator('#confirm').fill('strong-pass-123');
@@ -36,7 +37,8 @@ try{
  await page.locator('#gender').selectOption('female');await page.locator('#birthDate').fill('2000-01-01');
  await page.getByRole('button',{name:'Davom etish'}).click();
  await page.getByRole('button',{name:/Hayz siklini kuzatish/}).click();
- await page.getByRole('button',{name:'Taklif yaratish'}).click();await page.locator('.code').waitFor();
+ const response=page.waitForResponse(r=>r.url().endsWith('/api/invite/create')&&r.ok());
+ await page.getByRole('button',{name:'Taklif yuborish',exact:true}).click();await page.locator('.code').waitFor();const invitation=await (await response).json();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-pair.png',fullPage:true});
  await page.getByRole('button',{name:'Hozircha o‘tkazib yuborish'}).click();
  await page.getByRole('button',{name:'Profilni ochish'}).click();
@@ -44,5 +46,30 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await page.reload();await page.getByRole('heading',{name:'Aziza'}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-profile.png',fullPage:true});
- assert.deepEqual(errors,[]);console.log('Mobile browser onboarding, Telegram proof, invite creation and session reload passed.');
+ assert.ok(await page.getByText('@user_999999',{exact:true}).isVisible());
+ // Recipient opens a Telegram startapp link directly; no manual code input.
+ const token=new URL(invitation.link).searchParams.get('startapp');
+ const recipient=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ recipient.on('pageerror',e=>errors.push(e.message));
+ await recipient.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:mockTelegram(999998,'Partner Test',token,false)}));
+ await recipient.goto(cfg.appUrl+'/?tgWebAppStartParam='+token);
+ await recipient.getByText('Juftlikka taklif olgansiz').waitFor();
+ await recipient.getByRole('button',{name:'Telegram orqali kirish'}).click();
+ await recipient.getByRole('heading',{name:'Ro‘yxatdan o‘tish'}).waitFor();
+ await recipient.getByText('@user_999998',{exact:true}).waitFor();
+ await recipient.locator('#username').fill('partner_test');await recipient.locator('#password').fill('secure-password-123');await recipient.locator('#confirm').fill('secure-password-123');
+ await recipient.getByRole('button',{name:'Davom etish'}).click();await recipient.locator('#name').fill('Aziz');await recipient.getByRole('button',{name:'Davom etish'}).click();
+ await recipient.locator('#gender').selectOption('male');await recipient.locator('#birthDate').fill('2000-02-02');await recipient.getByRole('button',{name:'Davom etish'}).click();
+ await recipient.getByRole('button',{name:/Juftimni qo‘llab-quvvatlash/}).click();await recipient.getByRole('heading',{name:'Sizni juftlikka taklif qilishdi'}).waitFor();
+ assert.ok(await recipient.getByText('Aziza',{exact:true}).isVisible());assert.equal(await recipient.locator('#value').count(),0);
+ if(process.env.SCREENSHOT_DIR)await recipient.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-invite.png',fullPage:true});
+ await recipient.getByRole('button',{name:'Taklifni qabul qilish'}).click();await recipient.getByRole('button',{name:'Profilni ochish'}).click();await recipient.getByText('Aziza',{exact:true}).waitFor();
+ await page.reload();await page.getByText('Aziz',{exact:true}).waitFor();
+ // Small handset and collapsed sheet: safe padding, scrollable form, no horizontal overflow.
+ const small=await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ await small.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:mockTelegram(999997,'Small','',false)}));await small.goto(cfg.appUrl);await small.getByRole('heading',{name:'Kirish'}).waitFor();
+ assert.equal(await small.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await small.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).scrollIntoViewIfNeeded();
+ assert.ok(await small.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).isVisible());
+ assert.deepEqual(errors,[]);console.log('Fullscreen safe area, 320px layout, verified Telegram metadata, direct invitation/acceptance and session reload passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));await db.close();}
