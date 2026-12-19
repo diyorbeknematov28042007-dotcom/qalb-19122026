@@ -28,7 +28,7 @@ npm run test:ui
 6. `APP_URL` — yakuniy HTTPS manzil (oxirida slash bo‘lmasin); `APP_SECRET` — uzun tasodifiy sir (masalan `openssl rand -hex 32`); `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` va `CRON_SECRET` qiymatlari ham maxfiy environment sozlamalarida bo‘ladi. Production DB va APP_SECRET bo‘lmasa dastur ataylab ishga tushmaydi.
 7. BotFather sozlamalarida Mini App (Main Mini App) HTTPS manzilini ulang va Telegram Login widget uchun domenni bog‘lang. Botga /start yuboring. So‘ng lokal maxfiy .env orqali `npm run setup:bot` bajaring; webhook, menudagi tugma va komandalar sozlanadi.
 8. Eslatma yuborish uchun ishonchli scheduler orqali har 5–10 daqiqada `GET https://<domen>/api/cron/reminders` manzilini `Authorization: Bearer <CRON_SECRET>` bilan chaqirishni sozlang. Endpoint mahalliy vaqt bo‘yicha 30 daqiqalik oynada har bir foydalanuvchiga kuniga ko‘pi bilan bitta umumiy eslatmani claim qiladi; failed yuborishlar qayta avtomatik yuborilmaydi. /stop — eslatmalarni o‘chiradi.
-9. Haqiqiy iPhone/Android Telegram Mini App, Telegram Login widget, webhook, reset va juftlik deep linkini end-to-end tekshiring. Vercel konfiguratsiyasi yozilgan, lekin hali deploy qilinmagan; real hostingda rewrite va cookie holatlari tekshiriladi.
+9. Haqiqiy iPhone/Android Telegram Mini App, Telegram Login widget, webhook, reset va juftlik deep linkini end-to-end tekshiring. Vercel konfiguratsiyasi yozilgan; real hostingda rewrite va cookie holatlari tekshiriladi.
 
 ## API holati
 
@@ -37,7 +37,7 @@ npm run test:ui
 - Telegram orqali parolni tiklash, parolni o‘zgartirish, logout, akkauntni o‘chirish.
 - Bot webhook va eslatma cron endpoint.
 - O‘zbek va rus UI tarjimasi; API xatolik matnlari hozircha o‘zbekcha.
-- Avatar upload, nikoh/munosabat sanalari, sessiyalar qurilmalar ro‘yxati, yakuniy maxfiylik/oferta, to‘liq data retention/export, monitoring, production xavfsizlik auditi keyingi takomillashtirishlar sifatida qolgan. Hech qanday hayz yoki homiladorlik ma’lumotlari hali saqlanmaydi.
+- Avatar upload, nikoh/munosabat sanalari, sessiyalar qurilmalar ro‘yxati, yakuniy maxfiylik/oferta, to‘liq data retention/export, monitoring, production xavfsizlik auditi keyingi takomillashtirishlar sifatida qolgan. Stage 02 hayz sikli va shaxsiy qaydlarni alohida, ixtiyoriy saqlaydi.
 
 ## Hujjatlar
 
@@ -60,3 +60,11 @@ npm run test:ui
 - Juftlik startapp URL ochilganda taklif sessiyada saqlanadi va autentifikatsiya/onboardingdan so‘ng avtomatik ko‘rsatiladi. Qo‘lda 6 xonali kod yoki to‘liq havolani kiritish muqobil yo‘l. Bog‘lanish faqat aniq rozilikdan keyin.
 - `qalb.accounts` va `qalb.telegram_proofs` jadvallariga nullable `telegram_profile jsonb` qo‘shildi; schema.sql idempotent. Faqat tasdiqlangan Telegram nomi va username, ID saqlanadi (telefon raqami yoki rasm yo‘q). Oldin bog‘langan hisob profilda yangilanishi mumkin; Bot API getChat ishlamasa Telegram ID ko‘rsatiladi.
 - `npm run test:ui` 390px fullscreen/320px sheet, avtomatik taklif, Telegram profil va sessiyani tekshiradi. Haqiqiy iPhone Telegram WebView alohida tasdiqlanishi kerak.
+
+## Stage 02 — Asosiy, Taqvim, Juftlik, Xizmatlar
+
+- Mavjud bazaga `db/stage2.sql` migratsiyasini administrator roli bilan qo‘llang; `npm run migrate` ham ikkala sxemani yuklaydi. Besh yangi jadvalda RLS faol va runtime roliga huquq beriladi.
+- Asosiy va Taqvim: shaxsiy kayfiyat, uyqu, simptom, qaydlar va ixtiyoriy sikl sozlamalari. Taqvim taxminiy; kontratsepsiya yoki tashxis vositasi emas. Salomatlik qaydlari juftga avtomatik uzatilmaydi.
+- Juftlik: aʼzolar uchun matnli chat (7 soniyalik yangilanish), istaklar, sana bilan matnli xotiralar. Chat end-to-end shifrlangan deb daʼvo qilinmaydi; fayl/rasm biriktirish va push hali yo‘q. Juftlik uzilganda umumiy makon o‘chadi.
+- Xizmatlar: suhbat savollari bilan to‘rtta o‘yin; psixolog katalogi kelajak uchun. O‘yinlar klinik test emas.
+- Pastki navigatsiya va ochiladigan qayd oynalari Telegram safe area/content safe area hamda native insetlarni hisobga oladi. Klaviatura ochilganda navigatsiya yashiriladi. Haqiqiy qurilmada yakuniy tekshiruv zarur.
