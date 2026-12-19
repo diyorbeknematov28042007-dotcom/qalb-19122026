@@ -1,5 +1,6 @@
 import {randomUUID,randomInt} from 'node:crypto';
 import {one} from './db.js';
+import {stage2Dispatch} from './stage2.js';
 import {sha,keyed,equal,randomToken,passwordHash,passwordCheck,telegramIdentity,telegramProfile} from './security.js';
 import {oidcEnabled,startOidc,readOidcState,exchangeOidc} from './telegram-oidc.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
@@ -35,6 +36,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
  };
  async function dispatch(req,res,path,b,u){
   const method=req.method, ip=String((process.env.VERCEL&&req.headers['x-vercel-forwarded-for'])||req.socket?.remoteAddress||'unknown').slice(0,100);
+  if(path.startsWith('/stage2/'))return stage2Dispatch({db,req,path,b,u,rate});
   if(method==='GET'&&path==='/config')return {botUsername:cfg.botUsername,telegramEnabled:!!cfg.botToken,oidcEnabled:oidcEnabled(cfg),appUrl:cfg.appUrl};
   if(method==='GET'&&path==='/me'){
    const proof=cookies(req).qalb_proof;
