@@ -52,7 +52,7 @@ export async function stage2Dispatch({db,req,path,b,u,rate}){
   // Couple reads use current membership, never a caller-supplied couple ID.
   return inContext(db,u,async tx=>{
    const m=await member(tx,u);if(!m)return {partner:null,messages:[],wishes:[],memories:[]};
-   const cid=m.couple_id,partner=await one(tx,'SELECT a.id,a.name FROM qalb.couple_members m JOIN qalb.accounts a ON a.id=m.user_id WHERE m.couple_id=$1 AND m.user_id<>$2',[cid,u.id]);
+   const cid=m.couple_id,partner=await one(tx,'SELECT a.id,a.name,a.avatar FROM qalb.couple_members m JOIN qalb.accounts a ON a.id=m.user_id WHERE m.couple_id=$1 AND m.user_id<>$2',[cid,u.id]);
    const [messages,wishes,memories]=await Promise.all([
     tx.query('SELECT id,author_id,body,created_at FROM qalb.couple_messages WHERE couple_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100',[cid]),
     tx.query('SELECT id,author_id,title,completed,created_at FROM qalb.couple_wishes WHERE couple_id=$1 ORDER BY completed ASC,created_at DESC LIMIT 100',[cid]),

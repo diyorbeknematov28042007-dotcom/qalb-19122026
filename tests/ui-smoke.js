@@ -9,6 +9,7 @@ const cfg={production:false,secret:'local-ui-test-secret-012345678901234',botTok
 const db=await createDb(cfg,{memory:true});
 const api=makeHandler(db,cfg);
 const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/stage2.js':['stage2.js','application/javascript'],'/style.css':['style.css','text/css']};
+for(const art of ['logo','hero','talk','hearts','gift','tests','flower','landscape'])files['/art/'+art+'.webp']=['art/'+art+'.webp','image/webp'];
 const server=http.createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path.startsWith('/api/'))return api(req,res);if(!files[path]){res.statusCode=404;return res.end();}res.setHeader('Content-Type',files[path][1]+'; charset=utf-8');res.end(await readFile(new URL('../public/'+files[path][0],import.meta.url)));});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));cfg.appUrl='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
@@ -43,6 +44,7 @@ try{
  await page.getByRole('button',{name:'Hozircha o‘tkazib yuborish'}).click();
  await page.getByRole('button',{name:'Asosiy oynani ochish'}).click();await page.locator('#profile-nav').click();
  await page.getByRole('heading',{name:'Aziza'}).waitFor();
+ await page.locator('#avatar-file').setInputFiles(new URL('../public/art/logo.webp',import.meta.url).pathname);await page.getByRole('button',{name:'Rasmni almashtirish'}).waitFor();assert.equal(await page.locator('.profile-head .avatar img').count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await page.reload();await page.locator('#profile-nav').waitFor();await page.locator('#profile-nav').click();await page.getByRole('heading',{name:'Aziza'}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-profile.png',fullPage:true});
@@ -63,10 +65,10 @@ try{
  await recipient.getByRole('button',{name:/Juftimni qo‘llab-quvvatlash/}).click();await recipient.getByRole('heading',{name:'Sizni juftlikka taklif qilishdi'}).waitFor();
  assert.ok(await recipient.getByText('Aziza',{exact:true}).isVisible());assert.equal(await recipient.locator('#value').count(),0);
  if(process.env.SCREENSHOT_DIR)await recipient.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-invite.png',fullPage:true});
- await recipient.getByRole('button',{name:'Taklifni qabul qilish'}).click();await recipient.getByRole('button',{name:'Asosiy oynani ochish'}).click();await recipient.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await recipient.getByRole('heading',{name:'Aziz & Aziza'}).waitFor();
+ await recipient.getByRole('button',{name:'Taklifni qabul qilish'}).click();await recipient.getByRole('button',{name:'Asosiy oynani ochish'}).click();await recipient.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await recipient.getByRole('heading',{name:'Aziz & Aziza'}).waitFor();assert.equal(await recipient.locator('.s2-avatars img').count(),1);
  await page.reload();await page.locator('#main-nav').waitFor();await page.getByRole('heading',{name:/Salom, Aziza/}).waitFor();
  await page.getByRole('button',{name:'Siklni sozlash'}).click();await page.locator('dialog input[name=lastStart]').fill(new Date(Date.now()-5*86400000).toISOString().slice(0,10));await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();
- await page.locator('.s2-cycle-ring').waitFor();await page.getByRole('button',{name:'Qayd qo‘shish'}).click();await page.locator('dialog select[name=mood]').selectOption('happy');await page.locator('dialog textarea[name=note]').fill('My private note');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('My private note',{exact:true}).waitFor();
+ await page.locator('.s2-cycle-ring').waitFor();if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/home-clean.png',fullPage:true});await page.getByRole('button',{name:'Qayd qo‘shish'}).click();await page.locator('dialog select[name=mood]').selectOption('happy');await page.locator('dialog textarea[name=note]').fill('My private note');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('My private note',{exact:true}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-home.png',fullPage:true});
  await page.locator('#main-nav').getByRole('button',{name:'Taqvim'}).click();await page.locator('.s2-month-grid').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -74,10 +76,12 @@ try{
  await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('heading',{name:'Aziza & Aziz'}).waitFor();await page.locator('.s2-composer input').fill('Salom, Aziz');await page.locator('.s2-composer button').click();await page.getByText('Salom, Aziz',{exact:true}).waitFor();
  await recipient.getByRole('button',{name:'Yangilash'}).click();await recipient.getByText('Salom, Aziz',{exact:true}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-couple.png',fullPage:true});
- await page.getByRole('button',{name:'Istaklar',exact:true}).click();await page.getByRole('button',{name:'Istak qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga sayr qilish');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga sayr qilish',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Wishlist',exact:true}).click();await page.getByRole('button',{name:'Istak qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga sayr qilish');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga sayr qilish',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Xotiralar',exact:true}).click();await page.getByRole('button',{name:'Xotira qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga piknik');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga piknik',{exact:true}).waitFor();
  await page.locator('#main-nav').getByRole('button',{name:'Xizmatlar'}).click();await page.getByRole('button',{name:'Boshlash'}).click();await page.locator('.s2-game-playing').waitFor();await page.getByRole('button',{name:'Keyingi savol'}).click();await page.getByRole('button',{name:'Orqaga'}).click();
- if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-services.png',fullPage:true});
+ assert.equal(await page.locator('.s2-game-tile').count(),4);await page.getByRole('button',{name:'Birgalikdagi testlar'}).click();for(let i=0;i<5;i++)await page.getByRole('button',{name:'Ha',exact:true}).click();await page.getByRole('heading',{name:'Suhbat yakunlandi'}).waitFor();await page.getByRole('button',{name:'Orqaga'}).click();
+ await page.waitForTimeout(2750);if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-services.png',fullPage:true});
+ for(const tab of ['Asosiy','Taqvim','Juftlik','Xizmatlar']){await page.locator('#main-nav').getByRole('button',{name:tab}).click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);const bottom=await page.locator('#main-nav').boundingBox();assert.ok(bottom.y+bottom.height<=844-34);}
  const navBounds=await page.locator('#main-nav').boundingBox();assert.ok(navBounds.y+navBounds.height<=844-34);assert.ok(navBounds.x>=0);
 
  // Small handset and collapsed sheet: safe padding, scrollable form, no horizontal overflow.

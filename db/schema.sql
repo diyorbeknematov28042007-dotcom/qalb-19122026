@@ -60,3 +60,6 @@ ALTER TABLE qalb.accounts ADD COLUMN IF NOT EXISTS telegram_profile jsonb;
 ALTER TABLE qalb.telegram_proofs ADD COLUMN IF NOT EXISTS telegram_profile jsonb;
 REVOKE ALL ON ALL TABLES IN SCHEMA qalb FROM PUBLIC;
 -- No browser client or Supabase anon/authenticated role has access to this schema.
+
+-- Optional user-selected, downscaled JPEG avatar, shared only with the active partner.
+ALTER TABLE qalb.accounts ADD COLUMN IF NOT EXISTS avatar text CHECK (avatar IS NULL OR char_length(avatar) <= 12000);
