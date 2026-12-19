@@ -27,8 +27,26 @@ const panel=body=>'<section class="panel">'+body+'</section>';
 const hero=()=>'<div class="hero"><span class="brand-mark large">♡</span><h1>Yangi Qalb</h1><p>'+t('tagline')+'</p></div>';
 const pairMark='<div class="pair-mark" aria-hidden="true"><span>♡</span><b>∞</b><span>♡</span></div>';
 function telegramButton(){return tg?.initData?btn(page==='login'?'telegram':'tgConnect','telegram','secondary'):config.botUsername?'<div class="widget-slot" id="widget"></div>':'<p class="fine">'+t('tgMissing')+'</p>';}
-function widget(){const slot=document.getElementById('widget');if(!slot)return;const s=document.createElement('script');s.async=true;s.src='https://telegram.org/js/telegram-widget.js?22';s.setAttribute('data-telegram-login',config.botUsername);s.setAttribute('data-size','large');s.setAttribute('data-radius','16');s.setAttribute('data-onauth','onTelegramAuth(user)');slot.append(s);}
-window.onTelegramAuth=async payload=>run(async()=>{const r=await api('telegram',{widget:payload});telegramResult(r);});
+// Redirect-mode avoids the legacy widget's eval-based data-onauth callback.
+// Return the signed data in a fragment, not a server URL, and bind it to this tab.
+function widget(){
+ const slot=document.getElementById('widget');if(!slot)return;
+ const state=crypto.randomUUID();sessionStorage.setItem('qalb-widget-state',state);
+ const authUrl=new URL('/',location.origin);authUrl.hash='telegram_auth?state='+state;
+ const script=document.createElement('script');script.async=true;script.src='https://telegram.org/js/telegram-widget.js?22';
+ script.setAttribute('data-telegram-login',config.botUsername);script.setAttribute('data-size','large');script.setAttribute('data-radius','16');script.setAttribute('data-auth-url',authUrl.href);
+ script.addEventListener('error',()=>{slot.textContent=t('tgMissing');});slot.append(script);
+}
+function takeWidgetAuth(){
+ const prefix='#telegram_auth?';if(!location.hash.startsWith(prefix))return null;
+ const params=new URLSearchParams(location.hash.slice(prefix.length));const state=sessionStorage.getItem('qalb-widget-state');
+ sessionStorage.removeItem('qalb-widget-state');history.replaceState(null,'',location.pathname+location.search);
+ if(!state||params.get('state')!==state||!params.has('hash')||!params.has('id'))throw Error(t('error'));
+ const payload={};for(const k of ['id','first_name','last_name','username','photo_url','auth_date','hash'])if(params.has(k))payload[k]=params.get(k);
+ return payload;
+}
+async function handleWidgetAuth(){const payload=takeWidgetAuth();if(payload){telegramResult(await api('telegram',{widget:payload}));return true;}return false;}
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#telegram_auth?'))run(async()=>{await handleWidgetAuth();});});
 function telegramResult(r){if(r.registrationRequired){verified=true;go('register');}else{setUser(r.user);route();}}
 function render(){
  document.documentElement.lang=language;langButton.textContent=language.toUpperCase();footer.textContent=t('footer');let html='';
@@ -82,4 +100,4 @@ root.addEventListener('click',event=>{const b=event.target.closest('[data-act]')
  });
 });
 langButton.addEventListener('click',()=>{language=language==='uz'?'ru':'uz';localStorage.setItem('qalb-lang',language);render();if(user?.name)api('profile',{language}).catch(()=>{});});
-(async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);if(resetToken)go('reset');else route();}catch(e){go('login');showNotice(e.message);}})();
+(async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);if(resetToken)go('reset');else if(!(await handleWidgetAuth()))route();}catch(e){route();showNotice(e.message);}})();
