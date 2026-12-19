@@ -342,6 +342,28 @@ html[data-keyboard="true"] .s2-screen[data-chat="true"]{min-height:0}
 html[data-keyboard="true"] .s2-screen[data-chat="true"] .s2-couple-hero,html[data-keyboard="true"] .s2-screen[data-chat="true"] .s2-wish-preview{display:none}
 html[data-keyboard="true"] .s2-message-list{min-height:80px;max-height:clamp(80px,calc(var(--qalb-visible-height,100dvh) - var(--safe-top) - 220px),240px)}
 html[data-keyboard="true"] .s2-composer{scroll-margin-bottom:12px}
-html[data-keyboard="true"] .s2-sheet{max-height:calc(var(--qalb-visible-height,100dvh) - 20px);margin:auto auto 8px}
+html[data-keyboard-occluded="true"] .s2-sheet{max-height:calc(var(--qalb-visible-height,100dvh) - 20px);margin:auto auto 8px}
 .profile-return{display:flex;align-items:center;gap:13px;margin:0 0 14px}.profile-return .secondary{width:auto;min-height:44px;padding:9px 15px;font-size:15px;display:inline-flex;align-items:center;justify-content:center}.profile-return h1{font-size:23px;margin:0}
 .s2-wish{align-items:flex-start;padding:12px 0}.s2-wish-content{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}.s2-wish-content strong{font-size:15px;padding-top:5px}.s2-wish-photo{display:block;max-width:100%;width:100%;max-height:230px;border-radius:13px;object-fit:contain;background:#ffffff35;border:1px solid #fff8}.s2-item-actions{display:flex;gap:4px;flex:none}.s2-external{display:inline-block;color:var(--accent);font-size:13px;font-weight:650;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.s2-memory .s2-external{margin-top:8px}.s2-toggle-row{display:flex;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:13px;font-size:14px;line-height:1.4}.s2-toggle-row input{width:20px!important;height:20px!important;flex:none;accent-color:#b32960}.s2-cycle-marks{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:9px 0}.s2-cycle-marks button{font-size:12px;min-height:42px;padding:5px;white-space:normal}.s2-cycle-info{text-align:center;font-size:12px;color:var(--muted);margin:7px 0}.s2-wish-content .completed{text-decoration:line-through}.s2-sheet input[type=file]{max-width:100%;font-size:13px;padding:9px}.s2-sheet input[type=url]{font-size:16px}
+
+/* Chat hotfix — the entire chat fits the actual visual viewport while typing.
+   Only the message history scrolls. Composer remains directly above the keyboard. */
+html[data-chat-keyboard="true"],html[data-chat-keyboard="true"] body{overflow:hidden;overscroll-behavior:none}
+html[data-chat-keyboard="true"] .app[data-page="couple"]{
+ position:fixed;top:var(--qalb-visible-top,0px);left:50%;transform:translateX(-50%);
+ width:100%;height:var(--qalb-visible-height,100dvh);min-height:0;max-height:var(--qalb-visible-height,100dvh);
+ padding-bottom:max(8px,calc(var(--safe-bottom) + 5px));overflow:hidden;box-sizing:border-box;
+}
+html[data-chat-keyboard="true"][data-keyboard-occluded="true"] .app[data-page="couple"]{padding-bottom:8px}
+html[data-chat-keyboard="true"] .app[data-page="couple"] .brand{flex:0 0 auto}
+html[data-chat-keyboard="true"] .app[data-page="couple"] #screen{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"]{flex:1 1 0;min-height:0;height:100%;gap:8px;overflow:hidden;animation:none}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-segment{flex:none}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-chat-card{flex:1 1 0;min-height:0;overflow:hidden;gap:6px}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-message-list{flex:1 1 0;min-height:0;max-height:none;height:auto;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 0 8px;scroll-padding-bottom:8px}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-composer{flex:0 0 auto;margin:0;scroll-margin:0;position:relative;z-index:2}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-chat-card:before{opacity:.55;bottom:55px}
+html[data-chat-keyboard="true"] .s2-screen[data-chat="true"] .s2-chat-empty{min-height:0}
+html[data-chat-keyboard="true"] .s2-main-nav{display:none!important}
+html[data-chat-keyboard="true"][data-short-chat="true"] .app[data-page="couple"] .brand{height:36px;min-height:36px;margin-bottom:5px}
+html[data-chat-keyboard="true"][data-short-chat="true"] .s2-screen[data-chat="true"] .s2-segment-btn{min-height:34px;padding:5px 7px}

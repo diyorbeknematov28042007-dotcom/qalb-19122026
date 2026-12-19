@@ -84,3 +84,8 @@ npm run test:ui
 - Profil → Bildirishnomalar: kunlik eslatma va juftlik xabarlari alohida boshqariladi. Bot /start qilingan va bloklanmagan bo‘lishi kerak. Xabarlar faqat umumiy bildirishnoma, ichki matn emas. Har tur bo‘yicha bir daqiqada bitta bildirishnoma, muvaffaqiyatsiz yuborish 3 martagacha urinib ko‘riladi.
 - Production scheduler: Supabase pg_cron + pg_net, har daqiqada /api/cron/reminders. `QALB_SCHEDULER_SECRET` Vercel Production sensitive environment va Supabase Vault `qalb_scheduler_secret` da bir xil, GitHubga yozilmaydi. `CRON_SECRET` bilan eski integratsiya mosligi saqlanadi. Cron kechikishlari uchun 30 daqiqalik chegara; eslatma kuniga bir marta.
 - iOS Telegram safe area va input focus holati: pastki navigatsiya yashiriladi, chat ixchamlashadi, fokus yo‘qolganda navigatsiya qaytadi. Haqiqiy iOS WebView testi zarur.
+
+### Chat keyboard hotfix
+- Suhbat yozish rejimida butun chat VisualViewport va Telegram viewport balandligining kichigiga moslanadi. VisualViewport scroll/resize hodisalari va Telegram safe-area hodisalari qayta o‘lchanadi; yozish paneli klaviatura ustida 8px oraliq bilan turadi.
+- Faqat xabarlar ro‘yxati scroll qilinadi, oxirgi xabar yozishni boshlaganda ko‘rinadi. Yuborish tugmasi input fokusini saqlaydi; javob kutayotganda yangi yozilgan matn o‘chirilmaydi. Klaviatura yopilganda navigatsiya qaytadi.
+- \`npm run test:chat-viewport\` (Playwright) 550px/430px viewportlar, Telegram resize, VisualViewport pan, yuborish fokusini va navigatsiya tiklanishini tekshiradi.

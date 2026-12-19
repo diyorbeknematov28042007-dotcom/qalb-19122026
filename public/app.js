@@ -54,15 +54,31 @@ function setUser(u){user=u;if(u)registrationAccount=null;if(u?.language){languag
 const stage2=createStage2({root,nav:mainNav,api,go,getUser:()=>user,getLanguage:()=>language,paint:()=>render(),notice:showNotice});
 profileNav.addEventListener('click',()=>go('profile'));
 appShell.querySelector('.brand a').addEventListener('click',e=>{if(user?.onboarded){e.preventDefault();go('home');}});
-let keyboardTimer,profileReturn='home';
+let keyboardTimer,profileReturn='home',viewportFrame=0,restingHeight=0;
 function keyboardInsets(){
- const vv=window.visualViewport,focused=document.activeElement?.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden])'),shrunk=(vv&&window.innerHeight-vv.height>100)||(tg?.viewportStableHeight&&tg?.viewportHeight&&tg.viewportStableHeight-tg.viewportHeight>100);
- const keyboard=!!focused||!!shrunk;
+ const vv=window.visualViewport,focus=document.activeElement,focused=focus?.matches('textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=search],input[type=tel],input[type=url],input[type=number]');
+ const layoutHeight=window.innerHeight,visualHeight=vv?.height>0?vv.height:layoutHeight,telegramHeight=isMini&&Number(tg?.viewportHeight)>0?Number(tg.viewportHeight):layoutHeight;
+ // Both iOS Safari's VisualViewport and Telegram may independently report a keyboard resize.
+ // The smaller visible height is the one the chat can safely use.
+ const visibleHeight=Math.min(layoutHeight,visualHeight,telegramHeight),visibleTop=Math.max(0,Math.min(vv?.offsetTop||0,layoutHeight-visibleHeight));
+ const telegramShrunk=isMini&&Number(tg?.viewportStableHeight)>0&&Number(tg.viewportStableHeight)-telegramHeight>80;
+ if(!focused&&!telegramShrunk&&layoutHeight-visualHeight<80&&(doc.dataset.keyboard!=='true'||visibleHeight>=restingHeight-40))restingHeight=visibleHeight;
+ const shrunk=layoutHeight-visualHeight>80||telegramShrunk||restingHeight-visibleHeight>80;
+ const keyboard=!!focused||!!shrunk,chat=root.querySelector('.s2-screen[data-chat="true"]'),composerFocused=!!focus?.closest('.s2-composer'),chatKeyboard=!!chat&&(composerFocused||shrunk);
+ const list=chat?.querySelector('.s2-message-list'),wasChatKeyboard=doc.dataset.chatKeyboard==='true',nearBottom=list&&list.scrollHeight-list.scrollTop-list.clientHeight<80,changed=wasChatKeyboard!==chatKeyboard||doc.style.getPropertyValue('--qalb-visible-height')!==visibleHeight+'px'||doc.style.getPropertyValue('--qalb-visible-top')!==visibleTop+'px';
  appShell.dataset.keyboard=String(keyboard);doc.dataset.keyboard=String(keyboard);
- if(vv&&vv.height>0)doc.style.setProperty('--qalb-visible-height',vv.height+'px');
- if(keyboard&&focused){clearTimeout(keyboardTimer);keyboardTimer=setTimeout(()=>document.activeElement?.scrollIntoView?.({block:'nearest',behavior:'auto'}),100);}
+ doc.dataset.chatKeyboard=String(chatKeyboard);doc.dataset.keyboardOccluded=String(!!shrunk);doc.dataset.shortChat=String(visibleHeight<375);
+ doc.style.setProperty('--qalb-visible-height',visibleHeight+'px');doc.style.setProperty('--qalb-visible-top',visibleTop+'px');
+ clearTimeout(keyboardTimer);
+ if(chatKeyboard){
+  // Pin the whole chat to the visible viewport, not just the input. Keep the last message
+  // visible when opening the keyboard; don't jump if the reader scrolled up afterwards.
+  if(changed&&list&&(!wasChatKeyboard||nearBottom)){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight;});}
+ }else if(shrunk&&focused){
+  keyboardTimer=setTimeout(()=>document.activeElement?.scrollIntoView?.({block:'nearest',behavior:'auto'}),100);
+ }else if(wasChatKeyboard&&list&&nearBottom){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight;});}
 }
-window.visualViewport?.addEventListener('resize',keyboardInsets);window.addEventListener('resize',keyboardInsets);try{tg?.onEvent?.('viewportChanged',keyboardInsets);}catch{}
+window.visualViewport?.addEventListener('resize',keyboardInsets);window.visualViewport?.addEventListener('scroll',keyboardInsets);window.addEventListener('resize',keyboardInsets);try{for(const event of ['viewportChanged','safeAreaChanged','contentSafeAreaChanged','fullscreenChanged'])tg?.onEvent?.(event,keyboardInsets);}catch{}
 document.addEventListener('focusin',keyboardInsets);document.addEventListener('focusout',()=>setTimeout(keyboardInsets,120));
 function go(p){if(p==='profile'&&stage2.tabs.includes(page))profileReturn=page;page=p;render();keyboardInsets();window.scrollTo(0,0);try{tg?.HapticFeedback?.selectionChanged();}catch{}}
 async function openPendingInvite(){

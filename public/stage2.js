@@ -234,7 +234,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   if(name==='game-next'){gameIndex=(gameIndex+1)%decks[game].length;paint();return;}
   void mutation(async()=>{
    if(name==='health-retry'){await getHealth(active==='home'?localToday().slice(0,7):month,true);}
-   else if(name==='space-retry'||name==='space-refresh'){await getSpace(true);}
+   else if(name==='space-retry'||name==='space-refresh'){await getSpace(true,name==='space-refresh');}
    else if(name==='cycle-mark'){if(shouldShowCycle()&&confirm(dateLabel(extra)+' · '+T(param==='start'?'markStart':'markEnd')+' — '+T('markConfirm'))){await api('stage2/cycle/mark',{day:extra,flow:param});health.clear();await refreshHealth(active==='calendar'?month:localToday().slice(0,7));notice(T('saved'));}}
    else if(name==='cycle-delete'){if(confirm(T('confirmRemove'))){await api('stage2/cycle/delete',{});health.clear();await refreshHealth(month);notice(T('saved'));}}
    else if(name==='log-delete'){if(confirm(T('confirmRemove'))){await api('stage2/log/delete',{day:param});closeSheet();await refreshHealth(param.slice(0,7));notice(T('saved'));}}
@@ -248,13 +248,14 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   void mutation(async()=>{
    if(kind==='cycle'){await api('stage2/cycle',{lastStart:d.get('lastStart'),cycleLength:Number(d.get('cycleLength')),periodLength:Number(d.get('periodLength')),autoLength:d.has('autoLength')});closeSheet();health.clear();await refreshHealth(active==='calendar'?month:localToday().slice(0,7));notice(T('saved'));}
    else if(kind==='log'){const day=String(d.get('day'));const body={day,mood:d.get('mood')||null,flow:d.get('flow')||null,symptoms:d.getAll('symptom'),sleepHours:d.get('sleep')===''||d.get('sleep')===null?null:Number(d.get('sleep')),note:d.get('note')||''};await api('stage2/log',body);closeSheet();health.clear();await refreshHealth(day.slice(0,7));notice(T('saved'));}
-   else if(kind==='message'){await api('stage2/message',{body:String(d.get('body'))});f.reset();await getSpace(true,true);}
+   else if(kind==='message'){const input=f.elements.body,body=String(d.get('body'));await api('stage2/message',{body});if(input.value===body)input.value='';await getSpace(true,true);requestAnimationFrame(()=>{const list=root.querySelector('.s2-message-list');if(list&&active==='couple'&&spaceTab==='chat')list.scrollTop=list.scrollHeight;});}
    else if(kind==='sharing'){await api('stage2/sharing',{logs:d.has('logs'),cycle:d.has('cycle')});closeSheet();health.clear();await refreshHealth(active==='calendar'?month:localToday().slice(0,7));notice(T('saved'));}
    else if(kind==='wish'){const id=d.get('id'),image=await compressWish(d.get('image'));await api('stage2/wish'+(id?'/update':''),{id,title:d.get('title'),link:d.get('link'),image,keepImage:!image&&d.has('keepImage')});closeSheet();await getSpace(true);notice(T('saved'));}
    else if(kind==='memory'){const id=d.get('id');await api('stage2/memory'+(id?'/update':''),{id,title:d.get('title'),body:d.get('body'),day:d.get('day'),link:d.get('link')});closeSheet();await getSpace(true);notice(T('saved'));}
   },f.querySelector('button[type=submit]'));
  }
+ root.addEventListener('pointerdown',e=>{if(e.target.closest('.s2-composer button[type=submit]')&&document.activeElement?.closest('.s2-composer input'))e.preventDefault();});
  for(const node of [root,nav,sheet]){node.addEventListener('click',act);node.addEventListener('submit',submit);}
- sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
+ sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeSheet();});
  return {render,leave,reset,tabs,openSpace(tab){if(uid!==getUser()?.id)reset();spaceTab=tab;go('couple');}};
 }

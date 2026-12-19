@@ -73,7 +73,18 @@ try{
  await page.locator('#main-nav').getByRole('button',{name:'Taqvim'}).click();await page.locator('.s2-month-grid').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-calendar.png',fullPage:true});
- await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('heading',{name:'Aziza & Aziz'}).waitFor();await page.locator('.s2-composer input').fill('Salom, Aziz');await page.locator('#main-nav').waitFor({state:'hidden'});await page.locator('.s2-composer button').click();await page.getByText('Salom, Aziz',{exact:true}).waitFor();await page.evaluate(()=>document.activeElement.blur());await page.locator('#main-nav').waitFor({state:'visible'});
+ await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('heading',{name:'Aziza & Aziz'}).waitFor();await page.locator('.s2-composer input').fill('Salom, Aziz');await page.locator('#main-nav').waitFor({state:'hidden'});
+ // Emulate the iPhone keyboard reducing Telegram's visible viewport. The composer
+ // must sit directly at its bottom, without the previous empty 130px strip.
+ await page.setViewportSize({width:390,height:550});
+ await page.waitForFunction(()=>document.documentElement.dataset.chatKeyboard==='true'&&Math.abs(document.querySelector('.s2-composer').getBoundingClientRect().bottom-innerHeight)<=12);
+ const kb=await page.evaluate(()=>{const c=document.querySelector('.s2-composer').getBoundingClientRect(),l=document.querySelector('.s2-message-list').getBoundingClientRect();return {composerBottom:c.bottom,historyBottom:l.bottom,historyHeight:l.height,viewport:innerHeight};});
+ assert.ok(kb.viewport-kb.composerBottom>=0&&kb.viewport-kb.composerBottom<=12);assert.ok(kb.historyHeight>100);assert.ok(kb.historyBottom<=kb.composerBottom);
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/keyboard-550.png'});
+ await page.locator('.s2-composer button').click();await page.getByText('Salom, Aziz',{exact:true}).waitFor();
+ assert.ok(await page.locator('.s2-composer input').evaluate(e=>document.activeElement===e));
+ await page.setViewportSize({width:390,height:430});await page.waitForFunction(()=>Math.abs(document.querySelector('.s2-composer').getBoundingClientRect().bottom-innerHeight)<=12);
+ await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.activeElement.blur());await page.locator('#main-nav').waitFor({state:'visible'});
  await recipient.getByRole('button',{name:'Yangilash'}).click();await recipient.getByText('Salom, Aziz',{exact:true}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-couple.png',fullPage:true});
  await page.getByRole('button',{name:'Wishlist',exact:true}).click();await page.getByRole('button',{name:'Istak qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga sayr qilish');await page.locator('dialog input[name=link]').fill('https://example.com/wish');await page.locator('dialog input[name=image]').setInputFiles(new URL('../public/art/logo.webp',import.meta.url).pathname);await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga sayr qilish',{exact:true}).waitFor();await page.locator('.s2-wish-photo').waitFor();await page.waitForFunction(()=>document.querySelector('.s2-wish-photo')?.naturalWidth>0);await recipient.getByRole('button',{name:'Wishlist',exact:true}).click();await recipient.getByText('Birga sayr qilish',{exact:true}).waitFor({timeout:16000});await recipient.waitForFunction(()=>document.querySelector('.s2-wish-photo')?.naturalWidth>0);
