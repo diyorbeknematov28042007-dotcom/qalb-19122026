@@ -45,3 +45,11 @@ npm run test:ui
 - Telegram Login Widget: https://core.telegram.org/widgets/login
 - Telegram Bot API: https://core.telegram.org/bots/api
 - PostgreSQL/Supabase connection: https://supabase.com/docs/guides/database/connecting-to-postgres
+
+### Telegram Login — OpenID Connect (recommended for websites)
+
+- BotFather → bot → Login Widget. Redirect URI: `https://qalb-rosy.vercel.app/api/telegram/oidc/callback`; Trusted Origin: `https://qalb-rosy.vercel.app`. Use the default RS256 algorithm.
+- Vercel → project Settings → Environment Variables (Production): `TELEGRAM_OIDC_CLIENT_ID` from BotFather; `TELEGRAM_OIDC_CLIENT_SECRET` as a Secret. Redeploy after saving.
+- The website prefers OIDC when both values are present; the Telegram Mini App continues to validate signed initData. The legacy widget remains a fallback only when OIDC is not configured.
+- Server uses Authorization Code Flow with PKCE S256, a ten-minute signed HttpOnly state cookie bound to the current session, Telegram JWKS signature/claims validation and the explicit profile Telegram ID for account linking. No phone number scope is requested; bot messaging permission is requested for reminders, which are still opt-in in Qalb.
+- Official provider documentation: https://core.telegram.org/bots/telegram-login
