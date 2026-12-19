@@ -1,4 +1,4 @@
-import {prepareImage,IMAGE_ACCEPT} from './image-upload.js';
+import {prepareImage,IMAGE_ACCEPT,imageProgress,imageError,openPhotoBrowser} from './image-upload.js';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moods={calm:['Xotirjam','Спокойно'],happy:['Xursand','Радостно'],tired:['Charchagan','Усталость'],low:['Kayfiyatim past','Грустно'],stressed:['Bezovta','Тревожно']};
 const needs={none:['Hammasi yaxshi','Всё хорошо'],listen:['Meni tingla','Выслушай меня'],space:['Biroz vaqt ber','Дай мне время'],hug:['Quchoqlash','Обними меня'],talk:['Suhbatlashaylik','Давай поговорим'],help:['Yordam kerak','Нужна помощь']};
@@ -83,7 +83,7 @@ export function createStage45({root,api,getUser,getLanguage,go,notice}){
  const save=()=>'<button class="primary" type="submit">'+t('Saqlash','Сохранить')+'</button>';
  function openCheck(){if(!state?.partner)return;const v=state.checkin;sheet(t('Qalb ritmi','Ритм сердца'),'<form class="form" data-s45-form="checkin">'+field(t('Kayfiyatingiz','Настроение'),'<select name="mood">'+options(moods,v?.mood)+'</select>')+field(t('Juftingizdan nima kutasiz?','Какая поддержка нужна?'),'<select name="need">'+options(needs,v?.need)+'</select>')+'<label class="s2-toggle-row"><input type="checkbox" name="shared" '+(v?.shared?'checked':'')+'>'+t('Juftimga ko‘rsatish','Показать партнёру')+'</label>'+save()+'</form>','checkin');}
  function openEvent(kind,day,title=''){const start=state?.events.find(v=>v.kind==='start');sheet(kind==='start'?t('Munosabat boshlangan sana','Начало отношений'):kind==='plan'?t('Umumiy reja','Общий план'):t('Muhim sana','Важная дата'),'<form class="form" data-s45-form="event"><input name="kind" type="hidden" value="'+kind+'">'+titleField(kind==='start'?(start?.title||t('Bizning kunimiz','Наш день')):title)+dateField(kind==='start'?(start?.day||day):day,kind==='start'?state.today:'')+(kind==='milestone'?'<label class="s2-toggle-row"><input type="checkbox" name="yearly">'+t('Har yili takrorlansin','Повторять ежегодно')+'</label>':'')+save()+'</form>','event');}
- function openPhoto(){upload=null;uploading=false;sheet(t('Yangi rasm','Новое фото'),'<form class="form" data-s45-form="photo">'+titleField('')+dateField(state.today,state.today)+'<label class="image-picker secondary"><span>'+t('Rasm tanlash','Выбрать фото')+'</span><input name="image" type="file" accept="'+e(IMAGE_ACCEPT)+'"></label><div data-s45-preview aria-live="polite"></div>'+save()+'</form>','photo');}
+ function openPhoto(){upload=null;uploading=false;sheet(t('Yangi rasm','Новое фото'),'<form class="form" data-s45-form="photo">'+titleField('')+dateField(state.today,state.today)+'<label class="image-picker secondary"><span>'+t('Rasm tanlash','Выбрать фото')+'</span><input name="image" type="file" accept="'+e(IMAGE_ACCEPT)+'"></label><div data-s45-preview aria-live="polite"></div>'+save()+(window.Telegram?.WebApp?.platform==='ios'?btn(t('Rasm yuklanmasa, brauzerda oching','Если фото не загружается, откройте в браузере'),'photo-browser','link'):'')+'</form>','photo');}
  function renderGame(){
   const [k,a,b,art]=games.find(v=>v[0]===gameKey)||games[0];let body='<div class="s45-game-hero s2-game-picture '+art+'"></div>';
   if(k==='roulette'){body+='<div class="s45-prompt"><h3>'+e(prompt<0?t('Mehrli vazifani tanlang','Выберите доброе задание'):tx(prompts[prompt]))+'</h3></div>'+primary(t('Aylantirish','Крутить'),'spin')+(prompt>=0&&state?.partner?btn(t('Juftimga yuborish','Отправить партнёру'),'roulette-share'):'');}
@@ -98,7 +98,7 @@ export function createStage45({root,api,getUser,getLanguage,go,notice}){
  }
  async function mutate(path,data,{keep=false}={}){if(busy)return false;busy=true;const id=uid,rev=revision;for(const b of dialog.querySelectorAll('button'))b.disabled=true;try{await api(path,data);if(rev!==revision||id!==getUser()?.id)return false;await load(true);if(!keep){close();notice(t('Saqlandi','Сохранено'));}return true;}catch(err){notice(err.message||t('Xatolik. Yangidan urinib ko‘ring.','Ошибка. Повторите попытку.'));return false;}finally{busy=false;for(const b of dialog.querySelectorAll('button'))b.disabled=false;}}
  async function action(key){if(busy)return;const [a,b,c]=key.split(':');
-  if(a==='close'){close();return;}if(a==='calendar'||a==='pair'){close();go(a==='pair'?'couple':'calendar');return;}
+  if(a==='close'){close();return;}if(a==='photo-browser'){openPhotoBrowser('memories');return;}if(a==='calendar'||a==='pair'){close();go(a==='pair'?'couple':'calendar');return;}
   if(a==='game'){await load(true);gameKey=b;q=0;prompt=-1;idea='';renderGame();return;}
   if(a==='spin'){prompt=(prompt+1+Math.floor(Math.random()*(prompts.length-1)))%prompts.length;renderGame();dialog.querySelector('.s45-game-hero')?.classList.add('s45-spin');return;}
   if(a==='q-prev'||a==='q-next'){q=(q+(a==='q-prev'?7:1))%8;renderGame();return;}
@@ -118,7 +118,15 @@ export function createStage45({root,api,getUser,getLanguage,go,notice}){
  }
  for(const target of [root,dialog])target.addEventListener('click',ev=>{const b=ev.target.closest('[data-s45]');if(b){ev.preventDefault();void action(b.dataset.s45);}});
  dialog.addEventListener('cancel',ev=>{ev.preventDefault();if(!busy)close();});
- dialog.addEventListener('change',async ev=>{if(ev.target.name!=='image')return;const file=ev.target.files?.[0],form=ev.target.form,preview=dialog.querySelector('[data-s45-preview]');ev.target.value='';if(!file||uploading)return;upload=null;uploading=true;form.querySelector('[type="submit"]').disabled=true;preview.textContent=t('Rasm tayyorlanmoqda…','Подготовка фото…');try{const data=await prepareImage(file,{maxSide:640,maxChars:190000});if(form.isConnected){upload=data;preview.innerHTML='<img class="s45-upload-preview" src="'+e(data)+'" alt="">';}}catch{if(form.isConnected)preview.textContent=t('Rasmni o‘qib bo‘lmadi. Boshqa rasm tanlang.','Не удалось прочитать фото. Выберите другое.');}finally{if(form.isConnected){uploading=false;form.querySelector('[type="submit"]').disabled=false;}}});
+ async function photoSelection(ev){
+  if(ev.target.name!=='image')return;const input=ev.target,file=input.files?.[0],form=input.form,preview=dialog.querySelector('[data-s45-preview]');if(!file||uploading||!form||!preview)return;
+  upload=null;uploading=true;const submit=form.querySelector('[type="submit"]');submit.disabled=true;
+  const status=(msg,error=false)=>{if(form.isConnected){preview.textContent=msg;preview.classList.toggle('image-error',error);}};
+  try{const data=await prepareImage(file,{maxSide:640,maxChars:190000,onProgress:v=>status(imageProgress(v,ru())),onCopied:()=>{input.value='';input.disabled=true;}});if(form.isConnected){upload=data;preview.classList.remove('image-error');preview.innerHTML='<img class="s45-upload-preview" src="'+e(data)+'" alt="">';}}
+  catch(error){status(imageError(error.code,ru())||t('Rasmni o‘qib bo‘lmadi.','Не удалось прочитать фото.'),true);}
+  finally{input.value='';input.disabled=false;if(form.isConnected){uploading=false;submit.disabled=false;}}
+ }
+ for(const event of ['input','change'])dialog.addEventListener(event,photoSelection);
  dialog.addEventListener('submit',async ev=>{const form=ev.target.closest('[data-s45-form]');if(!form)return;ev.preventDefault();if(busy||uploading)return;const d=Object.fromEntries(new FormData(form)),kind=form.dataset.s45Form;
   if(kind==='date'){const list=ideas[d.budget]||ideas.free;idea=tx(list[Math.floor(Math.random()*list.length)])+' · '+d.duration+' '+t('daqiqa','мин');renderGame();return;}
   if(kind==='checkin')await mutate('stage45/checkin',{mood:d.mood,need:d.need,shared:d.shared==='on'});

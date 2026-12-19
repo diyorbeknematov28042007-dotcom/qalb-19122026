@@ -19,6 +19,17 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  // A synthetic Telegram object is used only in this test; production checks real signatures.
  function mockTelegram(id,first_name,start_param='',fullscreen=true){const data={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name,username:'user_'+id}),...(start_param?{start_param}:{})};const key=createHmac('sha256','WebAppData').update(cfg.botToken).digest(),hash=createHmac('sha256',key).update(Object.entries(data).sort().map(([k,v])=>k+'='+v).join('\n')).digest('hex');const initData=new URLSearchParams({...data,hash}).toString();return 'window.Telegram={WebApp:{platform:"ios",initData:'+JSON.stringify(initData)+',initDataUnsafe:'+JSON.stringify({start_param})+',isFullscreen:'+fullscreen+',safeAreaInset:{top:'+(fullscreen?47:0)+',bottom:34,left:0,right:0},contentSafeAreaInset:{top:'+(fullscreen?48:0)+',bottom:0,left:0,right:0},viewportHeight:844,ready(){},expand(){},onEvent(){}}};';}
+ // Simulate a picker-owned iOS temporary file lease: reading must finish while
+ // the original input still owns the selected File. This catches early reset bugs.
+ await page.addInitScript(()=>{
+  const original=FileReader.prototype.readAsArrayBuffer;window.photoLeaseChecks=[];
+  const picked=new WeakMap();
+  document.addEventListener('input',ev=>{const input=ev.target;if(input instanceof HTMLInputElement&&input.type==='file'&&input.files[0])picked.set(input.files[0],input);},true);
+  FileReader.prototype.readAsArrayBuffer=function(file){
+   const input=picked.get(file);if(input){window.photoLeaseChecks.push({name:file.name,held:input.files[0]===file});this.addEventListener('progress',()=>window.photoLeaseChecks.push({name:file.name,held:input.files[0]===file}),{once:true});}
+   return original.call(this,file);
+  };
+ });
  await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:mockTelegram(999999,'UI Test')}));
  await page.goto(cfg.appUrl);
  await page.getByRole('heading',{name:'Kirish'}).waitFor();
@@ -45,7 +56,7 @@ try{
  await page.getByRole('button',{name:'Hozircha o‘tkazib yuborish'}).click();
  await page.getByRole('button',{name:'Asosiy oynani ochish'}).click();await page.locator('#profile-nav').click();
  await page.getByRole('heading',{name:'Aziza'}).waitFor();
- const avatarChooser=page.waitForEvent('filechooser');await page.locator('#avatar-file').click();await (await avatarChooser).setFiles(new URL('./fixtures/phone.heic',import.meta.url).pathname);await page.locator('#avatar-file[aria-label="Rasmni almashtirish"]').waitFor();assert.equal(await page.locator('.profile-head .avatar img').count(),1);
+ const avatarChooser=page.waitForEvent('filechooser');await page.locator('#avatar-file').click();await (await avatarChooser).setFiles(new URL('./fixtures/phone.heic',import.meta.url).pathname);await page.locator('#avatar-file[aria-label="Rasmni almashtirish"]').waitFor();assert.equal(await page.locator('.profile-head .avatar img').count(),1);assert.ok(await page.evaluate(()=>window.photoLeaseChecks.length>=1&&window.photoLeaseChecks.every(v=>v.held)));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await page.reload();await page.locator('#profile-nav').waitFor();await page.locator('#profile-nav').click();await page.getByRole('heading',{name:'Aziza'}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-profile.png',fullPage:true});
@@ -102,7 +113,7 @@ try{
  await page.locator('[data-s45="checkin"]').click();await s45.locator('[name=mood]').selectOption('happy');await s45.locator('[name=need]').selectOption('talk');await s45.locator('[name=shared]').check();await s45.getByRole('button',{name:'Saqlash'}).click();await s45.waitFor({state:'hidden'});await page.locator('.s45-rhythm').getByText('Xursand',{exact:true}).waitFor();
  await page.locator('[data-s45="start-date"]').click();await s45.locator('[name=day]').fill('2025-01-01');await s45.getByRole('button',{name:'Saqlash'}).click();await s45.waitFor({state:'hidden'});
  await page.locator('#main-nav').getByRole('button',{name:'Taqvim'}).click();await page.locator('[data-s45^="event:plan:"]').click();await s45.locator('[name=title]').fill('Sinov rejasi');await s45.getByRole('button',{name:'Saqlash'}).click();await s45.waitFor({state:'hidden'});await page.getByText('Sinov rejasi',{exact:true}).waitFor();assert.ok(await page.locator('.s45-event-day').count()>0);
- await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('button',{name:'Xotiralar',exact:true}).click();await page.locator('[data-s45="photo-open"]').last().click();await s45.locator('[name=title]').fill('Sinov foto');await s45.locator('[name=image]').setInputFiles(new URL('./fixtures/phone.heic',import.meta.url).pathname);await s45.locator('.s45-upload-preview').waitFor();await s45.getByRole('button',{name:'Saqlash'}).click();await s45.waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelector('.s45-photo img')?.naturalWidth>0);
+ await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('button',{name:'Xotiralar',exact:true}).click();await page.locator('[data-s45="photo-open"]').last().click();await s45.locator('[name=title]').fill('Sinov foto');await s45.locator('[name=image]').setInputFiles(new URL('./fixtures/phone.heic',import.meta.url).pathname);await s45.locator('.s45-upload-preview').waitFor();await s45.getByRole('button',{name:'Saqlash'}).click();await s45.waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelector('.s45-photo img')?.naturalWidth>0);assert.ok(await page.evaluate(()=>window.photoLeaseChecks.length>=3&&window.photoLeaseChecks.every(v=>v.held)));
  await page.locator('#main-nav').getByRole('button',{name:'Xizmatlar'}).click();await page.locator('[data-s45="game:roulette"]').click();await s45.locator('[data-s45="spin"]').click();await s45.locator('[data-s45="roulette-share"]').waitFor();await s45.locator('[data-s45="close"]').click();
  await page.locator('[data-s45="game:date"]').click();await s45.getByRole('button',{name:'G‘oya topish'}).click();await s45.locator('[data-s45="idea-plan"]').click();await s45.locator('[name=title]').waitFor();await s45.locator('[data-s45="close"]').click();
  await page.locator('[data-s45="game:challenge"]').click();await s45.locator('[data-s45="challenge-start"]').click();await s45.locator('[data-s45="mark:1"]').click();await s45.locator('.s45-challenge-summary').getByText(/1\/30/).first().waitFor();await s45.locator('[data-s45="close"]').click();
