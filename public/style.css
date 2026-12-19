@@ -333,3 +333,15 @@ html[data-keyboard="true"] .s2-screen[data-chat="true"]{min-height:0}.app[data-k
  html[data-telegram="true"][data-fullscreen="true"] .s2-screen[data-view="home"] .s2-moods button>span{max-width:47px}
  html[data-telegram="true"][data-fullscreen="true"] .s2-screen[data-view="home"] .s2-partner-card{padding:8px 10px}
 }
+
+/* Stage 03 — keyboard, safe-area and shared content */
+:root[data-telegram="true"][data-tg-ios="true"]{--safe-top:max(69px,calc(var(--device-top) + var(--qalb-content-top,var(--tg-content-safe-area-inset-top,0px))))}
+:root[data-telegram="true"][data-tg-ios="true"][data-fullscreen="true"]{--safe-top:max(96px,calc(var(--device-top) + var(--qalb-content-top,var(--tg-content-safe-area-inset-top,0px))))}
+html[data-keyboard="true"] .s2-main-nav,body:has(.s2-composer input:focus) .s2-main-nav{display:none!important}
+html[data-keyboard="true"] .s2-screen[data-chat="true"]{min-height:0}
+html[data-keyboard="true"] .s2-screen[data-chat="true"] .s2-couple-hero,html[data-keyboard="true"] .s2-screen[data-chat="true"] .s2-wish-preview{display:none}
+html[data-keyboard="true"] .s2-message-list{min-height:80px;max-height:clamp(80px,calc(var(--qalb-visible-height,100dvh) - var(--safe-top) - 220px),240px)}
+html[data-keyboard="true"] .s2-composer{scroll-margin-bottom:12px}
+html[data-keyboard="true"] .s2-sheet{max-height:calc(var(--qalb-visible-height,100dvh) - 20px);margin:auto auto 8px}
+.profile-return{display:flex;align-items:center;gap:13px;margin:0 0 14px}.profile-return .secondary{width:auto;min-height:44px;padding:9px 15px;font-size:15px;display:inline-flex;align-items:center;justify-content:center}.profile-return h1{font-size:23px;margin:0}
+.s2-wish{align-items:flex-start;padding:12px 0}.s2-wish-content{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}.s2-wish-content strong{font-size:15px;padding-top:5px}.s2-wish-photo{display:block;max-width:100%;width:100%;max-height:230px;border-radius:13px;object-fit:contain;background:#ffffff35;border:1px solid #fff8}.s2-item-actions{display:flex;gap:4px;flex:none}.s2-external{display:inline-block;color:var(--accent);font-size:13px;font-weight:650;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.s2-memory .s2-external{margin-top:8px}.s2-toggle-row{display:flex;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:13px;font-size:14px;line-height:1.4}.s2-toggle-row input{width:20px!important;height:20px!important;flex:none;accent-color:#b32960}.s2-cycle-marks{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:9px 0}.s2-cycle-marks button{font-size:12px;min-height:42px;padding:5px;white-space:normal}.s2-cycle-info{text-align:center;font-size:12px;color:var(--muted);margin:7px 0}.s2-wish-content .completed{text-decoration:line-through}.s2-sheet input[type=file]{max-width:100%;font-size:13px;padding:9px}.s2-sheet input[type=url]{font-size:16px}

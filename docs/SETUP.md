@@ -65,7 +65,7 @@ npm run test:ui
 
 - Mavjud bazaga `db/stage2.sql` migratsiyasini administrator roli bilan qo‘llang; `npm run migrate` ham ikkala sxemani yuklaydi. Besh yangi jadvalda RLS faol va runtime roliga huquq beriladi.
 - Asosiy va Taqvim: shaxsiy kayfiyat, uyqu, simptom, qaydlar va ixtiyoriy sikl sozlamalari. Taqvim taxminiy; kontratsepsiya yoki tashxis vositasi emas. Salomatlik qaydlari juftga avtomatik uzatilmaydi.
-- Juftlik: aʼzolar uchun matnli chat (7 soniyalik yangilanish), istaklar, sana bilan matnli xotiralar. Chat end-to-end shifrlangan deb daʼvo qilinmaydi; fayl/rasm biriktirish va push hali yo‘q. Juftlik uzilganda umumiy makon o‘chadi.
+- Juftlik: aʼzolar uchun matnli chat (7 soniyalik yangilanish), istaklar, sana bilan matnli xotiralar. Chat end-to-end shifrlangan deb daʼvo qilinmaydi; fayl/rasm biriktirish va push Stage 03 da kengaytirilgan. Juftlik uzilganda umumiy makon o‘chadi.
 - Xizmatlar: suhbat savollari bilan to‘rtta o‘yin; psixolog katalogi kelajak uchun. O‘yinlar klinik test emas.
 - Pastki navigatsiya va ochiladigan qayd oynalari Telegram safe area/content safe area hamda native insetlarni hisobga oladi. Klaviatura ochilganda navigatsiya yashiriladi. Haqiqiy qurilmada yakuniy tekshiruv zarur.
 
@@ -74,3 +74,13 @@ npm run test:ui
 - Stage 02 pastel yorug‘ dizaynda, Telegram va iOS safe area avvalgidek hisoblanadi. Kichik ekranda kontent tabiiy scroll qilinadi.
 - `db/schema.sql` dagi `avatar` ustuni ixtiyoriy 144px JPEG saqlaydi. Rasm brauzerda kichraytiriladi; faqat akkaunt egasi yuklaydi/o‘chiradi va faqat egasi hamda hozirgi bog‘langan jufti ko‘radi. Boshqa akkauntlar va Data API uchun ochilmaydi.
 - Birgalikdagi testlar: 5 savolli mahalliy suhbat mashqi; klinik baho emas, javoblar bazaga yuborilmaydi.
+
+## Stage 03 — Juftlik almashuvi va Telegram bildirishnomalari
+
+- `db/stage3.sql` migratsiyasi mavjud qaydlarni saqlagan holda wishlist uchun havola/JPEG, xotira havolasi, juftlikning alohida rozilik sozlamalari va bildirishnoma navbatini qo‘shadi.
+- Taqvimdagi «Ulashish sozlamalari» orqali har bir inson o‘z kayfiyat/alomat/uyqu/qaydlarini ulashishi mumkin. Hayz va sikl uchun alohida ruxsat (faqat ayol). Juft faqat o‘qiydi; ruxsatni istalgan paytda qaytarib olish mumkin. Hech qanday oldingi shaxsiy qayd avtomatik ulashilmaydi.
+- Sikl taxminlari oxirgi 6 mos oraliq medianasiga asoslanadi; kamida 2 oraliq bo‘lmasa, kiritilgan davomiylik olinadi. Boshlanish/tugash sanasi real qayd sifatida belgilanadi. Taxmin kontratsepsiya yoki tibbiy tashxis uchun emas.
+- Wishlistdagi rasm brauzerda JPEG ≤640px va ≤190k belgigacha kichraytiriladi; faqat juftlik a’zolariga autentifikatsiyalangan, cache qilinmaydigan API orqali beriladi. Havola faqat HTTP(S), server uni yuklamaydi. Xotira havolasini muallif tahrirlaydi.
+- Profil → Bildirishnomalar: kunlik eslatma va juftlik xabarlari alohida boshqariladi. Bot /start qilingan va bloklanmagan bo‘lishi kerak. Xabarlar faqat umumiy bildirishnoma, ichki matn emas. Har tur bo‘yicha bir daqiqada bitta bildirishnoma, muvaffaqiyatsiz yuborish 3 martagacha urinib ko‘riladi.
+- Production scheduler: Supabase pg_cron + pg_net, har daqiqada /api/cron/reminders. `QALB_SCHEDULER_SECRET` Vercel Production sensitive environment va Supabase Vault `qalb_scheduler_secret` da bir xil, GitHubga yozilmaydi. `CRON_SECRET` bilan eski integratsiya mosligi saqlanadi. Cron kechikishlari uchun 30 daqiqalik chegara; eslatma kuniga bir marta.
+- iOS Telegram safe area va input focus holati: pastki navigatsiya yashiriladi, chat ixchamlashadi, fokus yo‘qolganda navigatsiya qaytadi. Haqiqiy iOS WebView testi zarur.

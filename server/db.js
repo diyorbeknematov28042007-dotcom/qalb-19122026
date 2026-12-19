@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 const schemaFile=new URL('../db/schema.sql',import.meta.url);
-const schemaSql=async()=>await readFile(schemaFile,'utf8')+'\n'+await readFile(new URL('../db/stage2.sql',import.meta.url),'utf8');
+const schemaSql=async()=>await readFile(schemaFile,'utf8')+'\n'+await readFile(new URL('../db/stage2.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../db/stage3.sql',import.meta.url),'utf8');
 export async function createDb(cfg,{memory=false,migrate=false}={}) {
  if(cfg.databaseUrl) {
    // Use verified TLS in production. Strip URL SSL options so they cannot
