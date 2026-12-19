@@ -16,7 +16,7 @@ await db.query("INSERT INTO qalb.couples(id) VALUES($1)",[cid]);
 await db.query("INSERT INTO qalb.couple_members(user_id,couple_id) VALUES($1,$2),($3,$2)",[ids[0],cid,ids[1]]);
 for(let i=0;i<12;i++){await db.query("INSERT INTO qalb.couple_messages(id,couple_id,author_id,body) VALUES($1,$2,$3,$4)",[randomUUID(),cid,ids[i%2],"Test xabar "+i]);}
 const api=makeHandler(db,cfg,{fetcher:async()=>new Response(JSON.stringify({ok:true,result:{}}))});
-const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/stage2.js':['stage2.js','application/javascript'],'/style.css':['style.css','text/css'],'/image-upload.js':['image-upload.js','application/javascript'],'/vendor/heic-to.js':['vendor/heic-to.js','application/javascript']};
+const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/stage45.js':['stage45.js','application/javascript'],'/stage2.js':['stage2.js','application/javascript'],'/style.css':['style.css','text/css'],'/image-upload.js':['image-upload.js','application/javascript'],'/vendor/heic-to.js':['vendor/heic-to.js','application/javascript']};
 for(const art of ['logo','landscape'])files['/art/'+art+'.webp']=['art/'+art+'.webp','image/webp'];
 const server=http.createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path.startsWith('/api/'))return api(req,res);if(!files[path]){res.statusCode=404;return res.end();}res.setHeader('Content-Type',files[path][1]);res.end(await readFile(new URL('../public/'+files[path][0],import.meta.url)));});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));cfg.appUrl='http://127.0.0.1:'+server.address().port;

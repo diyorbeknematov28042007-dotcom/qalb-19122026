@@ -1,5 +1,6 @@
 import {randomUUID,randomInt} from 'node:crypto';
 import {one} from './db.js';
+import {stage45Dispatch} from './stage45.js';
 import {stage2Dispatch} from './stage2.js';
 import {queueReminders,flushNotifications} from './notifications.js';
 import {sha,keyed,equal,randomToken,passwordHash,passwordCheck,telegramIdentity,telegramProfile} from './security.js';
@@ -37,6 +38,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
  };
  async function dispatch(req,res,path,b,u){
   const method=req.method, ip=String((process.env.VERCEL&&req.headers['x-vercel-forwarded-for'])||req.socket?.remoteAddress||'unknown').slice(0,100);
+  if(path.startsWith('/stage45/'))return stage45Dispatch({db,req,res,path,b,u,rate,cfg,telegram,url:new URL(req.url,cfg.appUrl)});
   if(path.startsWith('/stage2/'))return stage2Dispatch({db,req,res,path,b,u,rate,cfg,telegram,url:new URL(req.url,cfg.appUrl)});
   if(method==='GET'&&path==='/config')return {botUsername:cfg.botUsername,telegramEnabled:!!cfg.botToken,oidcEnabled:oidcEnabled(cfg),appUrl:cfg.appUrl};
   if(method==='GET'&&path==='/me'){
@@ -163,7 +165,7 @@ export function makeHandler(db,cfg,{fetcher=fetch}={}){
   try{const url=new URL(req.url,cfg.appUrl),path=(url.pathname==='/api/index'&&url.searchParams.get('route'))?'/'+url.searchParams.get('route'):url.pathname.replace(/^\/api(?=\/|$)/,'');const external=path==='/telegram/webhook'||path==='/cron/reminders';
    if(req.method==='POST'&&!external&&req.headers.origin!==cfg.appUrl)fail(403,'So‘rov manbasi ruxsat etilmagan.');
    if(req.method==='POST'&&String(req.headers['content-type']||'').split(';')[0]!=='application/json')fail(415,'JSON talab qilinadi.');
-   const b=req.method==='POST'?await readBody(req,['/stage2/wish','/stage2/wish/update'].includes(path)?210000:16384):{};const u=external?null:await userFor(req);const result=await dispatch(req,res,path,b,u);if(res.writableEnded)return;res.statusCode=200;res.end(JSON.stringify(result));
+   const b=req.method==='POST'?await readBody(req,['/stage2/wish','/stage2/wish/update','/stage45/photo'].includes(path)?210000:16384):{};const u=external?null:await userFor(req);const result=await dispatch(req,res,path,b,u);if(res.writableEnded)return;res.statusCode=200;res.end(JSON.stringify(result));
   }catch(e){res.statusCode=e.status||500;if(!e.status)console.error('Qalb API error:',e.code||e.name);res.end(JSON.stringify({error:e.status?e.message:'Xatolik yuz berdi. Qayta urinib ko‘ring.'}));}
  };
 }

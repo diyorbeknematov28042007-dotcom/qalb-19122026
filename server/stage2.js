@@ -69,3 +69,4 @@ export async function stage2Dispatch({db,req,res,path,b,u,rate,cfg,telegram,url}
  if(path==='/stage2/memory/delete'){await rate('couple-memory:'+u.id,30,600);const id=idValue(b.id);return inContext(db,u,async tx=>{const cid=await requireMember(tx,u);if(!await one(tx,'DELETE FROM qalb.couple_memories WHERE id=$1 AND couple_id=$2 AND author_id=$3 RETURNING id',[id,cid,u.id]))fail(404,'Xotira topilmadi.');return {ok:true};});}
  fail(404,'Sahifa topilmadi.');
 }
+export {text,dateOnly,dayString,todayFor,idValue,imageValue,integer,dayDifference};

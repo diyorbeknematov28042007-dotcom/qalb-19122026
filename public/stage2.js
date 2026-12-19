@@ -1,3 +1,4 @@
+import {createStage45} from './stage45.js';
 import {prepareImage,IMAGE_ACCEPT} from './image-upload.js';
 // Stage 02: authenticated, private wellness and couple screens.
 const copy={
@@ -56,6 +57,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
  let active=null,uid=null,revision=0,month=localToday().slice(0,7),selected=localToday(),mode='month',healthOwner='self',health=new Map(),healthPending=new Set(),healthError=new Set(),space=null,spacePending=false,spaceError=false,spaceTab='chat',poll=null,game=null,gameIndex=0,testAnswers=[],mutating=false;
  const wishUploads=new WeakMap();let outsidePointer=false;
  const sheet=document.createElement('dialog');sheet.className='s2-sheet';document.body.append(sheet);
+ const stage45=createStage45({root,api,getUser,getLanguage,go,notice});
  const L=()=>getLanguage()==='ru'?1:0,T=k=>copy[k]?.[L()]||k;
  const button=(label,action,cls='primary',icon='')=>'<button type="button" class="'+cls+'" data-s2="'+action+'">'+(icon?svg(icon,19):'')+esc(T(label))+'</button>';
  const card=(body,cls='')=>'<section class="s2-card '+cls+'">'+body+'</section>';
@@ -67,6 +69,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
  const initials=name=>esc((name||'?').trim().slice(0,1).toUpperCase());
  const partnerAvatar=(partner,mini=false)=>'<div class="s2-avatars '+(mini?'mini':'')+'"><span>'+avatarMarkup(getUser())+'</span><span>'+avatarMarkup(partner)+'</span><b>♥</b></div>';
  function reset(){
+  stage45.reset();
   uid=getUser()?.id||null;revision++;active=null;health=new Map();healthPending=new Set();healthError=new Set();space=null;spacePending=false;spaceError=false;spaceTab='chat';month=localToday().slice(0,7);selected=localToday();game=null;gameIndex=0;testAnswers=[];mode='month';healthOwner='self';stopPoll();closeSheet();
  }
  function guard(id,rev){return getUser()?.id===id&&revision===rev;}
@@ -98,6 +101,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   finally{if(guard(id,rev)){spacePending=false;if(active==='couple'&&!space&&!quiet)paint();}}
  }
  function ensure(page){
+  stage45.activate(page);
   if(page==='home'||page==='calendar'){const m=page==='home'?localToday().slice(0,7):month;if(!health.has(m)&&!healthPending.has(m)&&!healthError.has(m))void getHealth(m);}
   if(page==='couple'&&!space&&!spacePending&&!spaceError)void getSpace();
   if(!poll&&['home','calendar','couple'].includes(page))poll=setInterval(()=>{if(document.hidden||mutating||sheet.open)return;if(active==='couple')void getSpace(true,true);else if((active==='home'||active==='calendar')&&document.documentElement.dataset.keyboard!=='true')void getHealth(active==='home'?localToday().slice(0,7):month,true);},7000);
@@ -135,7 +139,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   }
   if(loaded&&data.partner){if(data.partner.shareLogs)html+=card('<h2>'+esc(data.partner.name)+' · '+T('logs')+'</h2>'+logSummary(data.partner.logs.find(x=>x.day===day)));html+=card(button('sharing','sharing-open','secondary','edit'));}
   html+=card('<button type="button" class="s2-partner-link" data-s2="nav:couple">'+partnerAvatar(partner,true)+'<div><strong>'+T('partner')+'</strong><small>'+esc(partner?.name||T('addPartner'))+'</small></div>'+svg('right',20)+'</button>','s2-partner-card');
-  return html;
+  return html+stage45.home();
  }
  function monthGrid(m,data){
   const first=m+'-01',d=parse(first),offset=(d.getUTCDay()+6)%7,last=Number(shift(monthMove(m,1)+'-01',-1).slice(8)),logMap=new Map(data.logs.map(x=>[x.day,x]));
@@ -148,7 +152,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   const own=monthData(month),loaded=health.has(month),isPartner=healthOwner==='partner'&&!!own.partner,data=isPartner?own.partner:own,log=data.logs?.find(x=>x.day===selected),canCycle=!isPartner?shouldShowCycle(data.cycle):!!data.shareCycle;
   let html=title('calendar')+(own.partner?'<div class="s2-segment">'+button('myData','health-owner:self',(!isPartner?'active':'')+' s2-segment-btn')+button('partnerData','health-owner:partner',(isPartner?'active':'')+' s2-segment-btn')+'</div>'+button('sharing','sharing-open','secondary','edit'):'');
   if(!loaded)return html+(healthError.has(month)?problem('health-retry'):loading());
-  if(isPartner&&!data.shareLogs&&!data.shareCycle)return html+card('<h2>'+esc(data.name)+'</h2><p>'+T('notShared')+'</p>');
+  if(isPartner&&!data.shareLogs&&!data.shareCycle)return html+card('<h2>'+esc(data.name)+'</h2><p>'+T('notShared')+'</p>')+stage45.calendar(selected);
   if(canCycle)html+='<div class="s2-segment">'+['month','cycleMode'].map(k=>button(k,'calendar-mode:'+k,(mode===k?'active':'')+' s2-segment-btn')).join('')+'</div>';
   if(mode==='cycleMode'&&canCycle)html+=cycleCard(data.cycle,localToday(),false,isPartner)+(!data.cycle||isPartner?'':card(button('cycleSetup','cycle-open','secondary','edit')+button('removeCycle','cycle-delete','link')));
   else{
@@ -157,14 +161,14 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
    html+='<h2 class="s2-date-title">'+esc(dateLabel(selected))+'</h2>'+card('<h2>'+T('logs')+(isPartner?' · '+esc(data.name):'')+'</h2>'+controls,'s2-record-card');
    if(!isPartner&&canCycle&&!data.cycle)html+=button('trackCycle','cycle-open','secondary','calendar');
   }
-  return html;
+  return html+stage45.calendar(selected);
  }
  function messagesHtml(){
   if(!space?.messages?.length)return '<div class="s2-chat-empty">'+svg('couple',35)+'<p>'+T('chatEmpty')+'</p></div>';
   let last='';return space.messages.map(x=>{const d=new Date(x.createdAt),day=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()),sep=day!==last?'<div class="s2-chat-date"><span>'+esc(day===localToday()?T('today'):dateLabel(day))+'</span></div>':'';last=day;return sep+'<div class="s2-message-row '+(x.mine?'mine':'theirs')+'"><span class="s2-message-avatar">'+avatarMarkup(x.mine?getUser():space.partner)+'</span><div class="s2-message '+(x.mine?'mine':'theirs')+'"><div>'+esc(x.body)+'</div><small>'+esc(d.toLocaleTimeString(L()?'ru-RU':'uz-UZ',{hour:'2-digit',minute:'2-digit'}))+'</small></div></div>';}).join('');
  }
  function wishlist(){return card('<div class="s2-section-head"><h2>'+T('wishTitle')+'</h2>'+button('addWish','wish-open','s2-icon-only','plus')+'</div>'+(!space.wishes.length?'<p class="s2-muted">'+T('noWish')+'</p>':space.wishes.map(w=>'<div class="s2-wish"><button type="button" class="s2-check '+(w.completed?'checked':'')+'" aria-label="'+T('done')+'" aria-pressed="'+w.completed+'" data-s2="wish-toggle:'+w.id+'">'+(w.completed?svg('check',18):'')+'</button><div class="s2-wish-content"><strong class="'+(w.completed?'completed':'')+'">'+esc(w.title)+'</strong>'+(w.hasImage?'<img class="s2-wish-photo" src="/api/stage2/wish/image?id='+esc(w.id)+'&amp;v='+esc(w.imageVersion||'')+'" alt="" loading="lazy">':'')+safeLink(w.link)+'</div><div class="s2-item-actions">'+button('edit','wish-edit:'+w.id,'s2-icon-only small','edit')+button('delete','wish-delete:'+w.id,'s2-icon-only small','close')+'</div></div>').join(''))+button('addWish','wish-open','primary','plus'));}
- function memories(){return card('<div class="s2-section-head"><h2>'+T('memories')+'</h2>'+button('addMemory','memory-open','s2-icon-only','plus')+'</div>'+(!space.memories.length?'<p class="s2-muted">'+T('emptyMemory')+'</p>':space.memories.map(m=>'<article class="s2-memory"><div class="s2-section-head"><small>'+esc(dateLabel(m.day))+'</small>'+(m.mine?'<div class="s2-item-actions">'+button('edit','memory-edit:'+m.id,'s2-icon-only small','edit')+button('delete','memory-delete:'+m.id,'s2-icon-only small','close')+'</div>':'')+'</div><strong>'+esc(m.title)+'</strong>'+(m.body?'<p>'+esc(m.body)+'</p>':'')+safeLink(m.link)+'</article>').join(''))+button('addMemory','memory-open','primary','plus'));}
+ function memories(){return card('<div class="s2-section-head"><h2>'+T('memories')+'</h2>'+button('addMemory','memory-open','s2-icon-only','plus')+'</div>'+(!space.memories.length?'<p class="s2-muted">'+T('emptyMemory')+'</p>':space.memories.map(m=>'<article class="s2-memory"><div class="s2-section-head"><small>'+esc(dateLabel(m.day))+'</small>'+(m.mine?'<div class="s2-item-actions">'+button('edit','memory-edit:'+m.id,'s2-icon-only small','edit')+button('delete','memory-delete:'+m.id,'s2-icon-only small','close')+'</div>':'')+'</div><strong>'+esc(m.title)+'</strong>'+(m.body?'<p>'+esc(m.body)+'</p>':'')+safeLink(m.link)+'</article>').join(''))+button('addMemory','memory-open','primary','plus'))+stage45.album();}
  function couple(){
   let html='';
   if(!space)return html+(spaceError?problem('space-retry'):loading());
@@ -182,7 +186,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
    return title('tests')+button('back','game-back','link','left')+card('<div class="s2-game-playing"><div class="s2-game-picture tests"></div>'+(gameIndex>=qs.length?'<h2>'+T('testDone')+'</h2><div class="s2-test-summary">'+['testYes','testSometimes','testNotYet'].map(k=>'<span>'+T(k)+' <b>'+testAnswers.filter(v=>v===k).length+'</b></span>').join('')+'</div><p>'+T('testFinish')+'</p>':'<small>'+(gameIndex+1)+' / '+qs.length+'</small><h2>'+esc(qs[gameIndex])+'</h2><p>'+T('testHint')+'</p>')+'</div>'+(gameIndex>=qs.length?button('restart','test-restart','primary','right'):['testYes','testSometimes','testNotYet'].map(k=>button(k,'test-answer:'+k,'secondary')).join('')),'s2-test-card');
   }
   if(game){const deck=decks[game],question=deck[gameIndex][L()];return title('services')+button('back','game-back','link','left')+card('<div class="s2-game-playing"><small>'+esc(T(game))+' · '+(gameIndex+1)+'/'+deck.length+'</small><div class="s2-game-picture hero"></div><h2>'+esc(question)+'</h2><p>'+T('gameHint')+'</p></div>'+button(gameIndex===deck.length-1?'restart':'next','game-next','primary','right')+(getUser()?.partner?button('shareQuestion','game-share','secondary','send'):'') );}
-  return '<div class="s2-service-heading">'+title('services')+'<p class="s2-subtitle">'+T('gamesDesc')+'</p></div>'+card('<div class="s2-feature-game"><div><h2>'+T('relationship')+'</h2>'+button('startGame','game:relationship','primary','right')+'</div><div class="s2-game-picture hero"></div></div>','s2-feature')+'<div class="s2-game-grid">'+[['know','talk'],['questions','hearts'],['wishesGame','gift'],['tests','tests']].map(([k,i])=>'<button type="button" data-s2="game:'+k+'" class="s2-card s2-game-tile"><span aria-hidden="true" class="s2-game-picture '+i+'"></span><strong>'+T(k)+'</strong>'+svg('right',19)+'</button>').join('')+'</div>'+card('<div class="s2-coming"><span class="s2-symbol">'+svg('calm',32)+'</span><strong>'+T('psychologists')+'</strong><small>'+T('soon')+'</small></div>','s2-coming-card');
+  return '<div class="s2-service-heading">'+title('services')+'<p class="s2-subtitle">'+T('gamesDesc')+'</p></div>'+card('<div class="s2-feature-game"><div><h2>'+T('relationship')+'</h2>'+button('startGame','game:relationship','primary','right')+'</div><div class="s2-game-picture hero"></div></div>','s2-feature')+'<div class="s2-game-grid">'+[['know','talk'],['questions','hearts'],['wishesGame','gift'],['tests','tests']].map(([k,i])=>'<button type="button" data-s2="game:'+k+'" class="s2-card s2-game-tile"><span aria-hidden="true" class="s2-game-picture '+i+'"></span><strong>'+T(k)+'</strong>'+svg('right',19)+'</button>').join('')+'</div>'+stage45.services()+card('<div class="s2-coming"><span class="s2-symbol">'+svg('calm',32)+'</span><strong>'+T('psychologists')+'</strong><small>'+T('soon')+'</small></div>','s2-coming-card');
  }
  function render(page){
   if(!tabs.includes(page))return '';if(uid!==getUser()?.id)reset();
@@ -194,7 +198,7 @@ export function createStage2({root,nav,api,go,getUser,getLanguage,paint,notice})
   if(page==='couple'&&spaceTab==='chat')requestAnimationFrame(()=>{const list=root.querySelector('.s2-message-list');if(list)list.scrollTop=list.scrollHeight;});
   return '<div class="s2-screen" data-view="'+page+'" '+(page==='couple'&&spaceTab==='chat'&&space?.partner?'data-chat="true"':'')+'>'+body+'</div>';
  }
- function leave(){if(uid!==getUser()?.id)reset();active=null;nav.hidden=true;stopPoll();}
+ function leave(){stage45.leave();if(uid!==getUser()?.id)reset();active=null;nav.hidden=true;stopPoll();}
  function cycleSheet(){
   if(!shouldShowCycle())return;
   const m=active==='calendar'?month:localToday().slice(0,7),c=monthData(m).cycle;
