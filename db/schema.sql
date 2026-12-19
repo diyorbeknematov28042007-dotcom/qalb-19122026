@@ -55,5 +55,8 @@ CREATE TABLE IF NOT EXISTS qalb.reminder_deliveries (
  user_id uuid NOT NULL REFERENCES qalb.accounts(id) ON DELETE CASCADE,
  day date NOT NULL, status text NOT NULL DEFAULT 'claimed', PRIMARY KEY(user_id,day)
 );
+-- Backwards-compatible profile metadata; only verified Telegram data is stored.
+ALTER TABLE qalb.accounts ADD COLUMN IF NOT EXISTS telegram_profile jsonb;
+ALTER TABLE qalb.telegram_proofs ADD COLUMN IF NOT EXISTS telegram_profile jsonb;
 REVOKE ALL ON ALL TABLES IN SCHEMA qalb FROM PUBLIC;
 -- No browser client or Supabase anon/authenticated role has access to this schema.
