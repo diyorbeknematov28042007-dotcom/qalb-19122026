@@ -8,7 +8,7 @@ import {makeHandler} from '../server/app.js';
 const cfg={production:false,secret:'local-ui-test-secret-012345678901234',botToken:'fake-ui-test-token',botUsername:'FakeBot'};
 const db=await createDb(cfg,{memory:true});
 const api=makeHandler(db,cfg);
-const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/style.css':['style.css','text/css']};
+const files={'/':['index.html','text/html'],'/app.js':['app.js','application/javascript'],'/stage2.js':['stage2.js','application/javascript'],'/style.css':['style.css','text/css']};
 const server=http.createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path.startsWith('/api/'))return api(req,res);if(!files[path]){res.statusCode=404;return res.end();}res.setHeader('Content-Type',files[path][1]+'; charset=utf-8');res.end(await readFile(new URL('../public/'+files[path][0],import.meta.url)));});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));cfg.appUrl='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
@@ -41,10 +41,10 @@ try{
  await page.getByRole('button',{name:'Taklif yuborish',exact:true}).click();await page.locator('.code').waitFor();const invitation=await (await response).json();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-pair.png',fullPage:true});
  await page.getByRole('button',{name:'Hozircha o‘tkazib yuborish'}).click();
- await page.getByRole('button',{name:'Profilni ochish'}).click();
+ await page.getByRole('button',{name:'Asosiy oynani ochish'}).click();await page.locator('#profile-nav').click();
  await page.getByRole('heading',{name:'Aziza'}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- await page.reload();await page.getByRole('heading',{name:'Aziza'}).waitFor();
+ await page.reload();await page.locator('#profile-nav').waitFor();await page.locator('#profile-nav').click();await page.getByRole('heading',{name:'Aziza'}).waitFor();
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-profile.png',fullPage:true});
  assert.ok(await page.getByText('@user_999999',{exact:true}).isVisible());
  // Recipient opens a Telegram startapp link directly; no manual code input.
@@ -63,13 +63,28 @@ try{
  await recipient.getByRole('button',{name:/Juftimni qo‘llab-quvvatlash/}).click();await recipient.getByRole('heading',{name:'Sizni juftlikka taklif qilishdi'}).waitFor();
  assert.ok(await recipient.getByText('Aziza',{exact:true}).isVisible());assert.equal(await recipient.locator('#value').count(),0);
  if(process.env.SCREENSHOT_DIR)await recipient.screenshot({path:process.env.SCREENSHOT_DIR+'/qalb-invite.png',fullPage:true});
- await recipient.getByRole('button',{name:'Taklifni qabul qilish'}).click();await recipient.getByRole('button',{name:'Profilni ochish'}).click();await recipient.getByText('Aziza',{exact:true}).waitFor();
- await page.reload();await page.getByText('Aziz',{exact:true}).waitFor();
+ await recipient.getByRole('button',{name:'Taklifni qabul qilish'}).click();await recipient.getByRole('button',{name:'Asosiy oynani ochish'}).click();await recipient.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await recipient.getByRole('heading',{name:'Aziz & Aziza'}).waitFor();
+ await page.reload();await page.locator('#main-nav').waitFor();await page.getByRole('heading',{name:/Salom, Aziza/}).waitFor();
+ await page.getByRole('button',{name:'Siklni sozlash'}).click();await page.locator('dialog input[name=lastStart]').fill(new Date(Date.now()-5*86400000).toISOString().slice(0,10));await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();
+ await page.locator('.s2-cycle-ring').waitFor();await page.getByRole('button',{name:'Qayd qo‘shish'}).click();await page.locator('dialog select[name=mood]').selectOption('happy');await page.locator('dialog textarea[name=note]').fill('My private note');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('My private note',{exact:true}).waitFor();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-home.png',fullPage:true});
+ await page.locator('#main-nav').getByRole('button',{name:'Taqvim'}).click();await page.locator('.s2-month-grid').waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-calendar.png',fullPage:true});
+ await page.locator('#main-nav').getByRole('button',{name:'Juftlik'}).click();await page.getByRole('heading',{name:'Aziza & Aziz'}).waitFor();await page.locator('.s2-composer input').fill('Salom, Aziz');await page.locator('.s2-composer button').click();await page.getByText('Salom, Aziz',{exact:true}).waitFor();
+ await recipient.getByRole('button',{name:'Yangilash'}).click();await recipient.getByText('Salom, Aziz',{exact:true}).waitFor();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-couple.png',fullPage:true});
+ await page.getByRole('button',{name:'Istaklar',exact:true}).click();await page.getByRole('button',{name:'Istak qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga sayr qilish');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga sayr qilish',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Xotiralar',exact:true}).click();await page.getByRole('button',{name:'Xotira qo‘shish',exact:true}).last().click();await page.locator('dialog input[name=title]').fill('Birga piknik');await page.locator('dialog').getByRole('button',{name:'Saqlash'}).click();await page.getByText('Birga piknik',{exact:true}).waitFor();
+ await page.locator('#main-nav').getByRole('button',{name:'Xizmatlar'}).click();await page.getByRole('button',{name:'Boshlash'}).click();await page.locator('.s2-game-playing').waitFor();await page.getByRole('button',{name:'Keyingi savol'}).click();await page.getByRole('button',{name:'Orqaga'}).click();
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/stage2-services.png',fullPage:true});
+ const navBounds=await page.locator('#main-nav').boundingBox();assert.ok(navBounds.y+navBounds.height<=844-34);assert.ok(navBounds.x>=0);
+
  // Small handset and collapsed sheet: safe padding, scrollable form, no horizontal overflow.
  const small=await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  await small.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:mockTelegram(999997,'Small','',false)}));await small.goto(cfg.appUrl);await small.getByRole('heading',{name:'Kirish'}).waitFor();
  assert.equal(await small.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await small.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).scrollIntoViewIfNeeded();
  assert.ok(await small.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).isVisible());
- assert.deepEqual(errors,[]);console.log('Fullscreen safe area, 320px layout, verified Telegram metadata, direct invitation/acceptance and session reload passed.');
+ assert.deepEqual(errors,[]);console.log('Stage 01 + 02: safe area, 320px layout, onboarding, private calendar, couple chat/wishlist/memories and games passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));await db.close();}
