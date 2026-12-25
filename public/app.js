@@ -1,7 +1,8 @@
 import {createStage2,avatarMarkup} from './stage2.js';
-import {prepareImage,IMAGE_ACCEPT,imageProgress,imageError,openPhotoBrowser} from './image-upload.js';
+import {prepareImage,IMAGE_ACCEPT,imageProgress,imageError,imagePasteMarkup,bindImagePaste,openPhotoBrowser} from './image-upload.js';
 const root=document.querySelector('#screen'),langButton=document.querySelector('#lang'),appShell=document.querySelector('.app'),notice=document.querySelector('#notice'),mainNav=document.querySelector('#main-nav'),profileNav=document.querySelector('#profile-nav');
 const tg=window.Telegram?.WebApp;
+const backButton=document.querySelector('#app-back'),closeButton=document.querySelector('#app-close');
 const isMini=!!(tg?.initData||(tg?.platform&&tg.platform!=='unknown'));
 const doc=document.documentElement;
 function syncInsets(){
@@ -61,8 +62,10 @@ const form=(id,body)=>'<form class="form" data-form="'+id+'">'+body+error+'</for
 function showNotice(msg){notice.textContent=msg;notice.hidden=false;clearTimeout(showNotice.timer);showNotice.timer=setTimeout(()=>notice.hidden=true,2600);}
 async function api(path,data){const options=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};const r=await fetch('/api/'+path,{credentials:'same-origin',...options});let j;try{j=await r.json();}catch{throw Error(t('error'));}if(!r.ok)throw Error(j.error||t('error'));return j;}
 function setUser(u){user=u;if(u)registrationAccount=null;if(u?.language){language=u.language;localStorage.setItem('qalb-lang',language);} }
-const stage2=createStage2({root,nav:mainNav,api,go,getUser:()=>user,getLanguage:()=>language,paint:()=>render(),notice:showNotice});
+const stage2=createStage2({root,nav:mainNav,api,go,getUser:()=>user,getLanguage:()=>language,paint:()=>render(),notice:showNotice,onNavigationChange:syncNavigation});
 profileNav.addEventListener('click',()=>go('profile'));
+backButton.addEventListener('click',goBack);
+closeButton.addEventListener('click',()=>tg?.close?.());
 appShell.querySelector('.brand a').addEventListener('click',e=>{if(user?.onboarded){e.preventDefault();go('home');}});
 let avatarRequest=0,avatarUploading=false;
 let keyboardTimer,profileReturn='home',viewportFrame=0,restingHeight=0,restingWidth=0;
@@ -124,6 +127,7 @@ if(isMini){
  }
  try{tg.expand?.();}catch{}
  try{tg.ready?.();}catch{}
+ try{tg.BackButton?.onClick(goBack);}catch{}
  // Some WebViews only accept expansion after their opening animation starts.
  setTimeout(()=>{
   if(tg.isExpanded===false&&tg.isActive!==false&&!tg.isFullscreen&&doc.dataset.keyboard!=='true'){
@@ -133,13 +137,39 @@ if(isMini){
  telegramColors(matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA');
 }
 syncViewport();
+const parentPage={register:'login',forgot:'login',reset:'login',name:'telegram',about:'name',goal:'about',code:'pair',ready:'home',calendar:'home',couple:'home',services:'home',edit:'profile',reminders:'profile',password:'profile',delete:'profile'};
+function syncNavigation(){
+ const canBack=!!parentPage[page]||['telegram','pair','profile','invite-loading','preview'].includes(page);
+ backButton.hidden=!canBack;
+ backButton.lastElementChild.textContent=t('back');
+ closeButton.hidden=!isMini||canBack||typeof tg?.close!=='function';
+ closeButton.lastElementChild.textContent=language==='ru'?'Закрыть':'Yopish';
+ if(isMini)try{
+  if(canBack||stage2.hasOpenDialog())tg.BackButton?.show();
+  else tg.BackButton?.hide();
+ }catch{}
+}
+function goBack(){
+ if(stage2.back())return;
+ if(busy)return;
+ if(page==='telegram')return run(async()=>{await api('logout',{});setUser(null);go('login');});
+ if(page==='profile')return go(profileReturn);
+ if(page==='pair')return go(onboarding?'goal':'couple');
+ if(page==='invite-loading'||page==='preview'){
+  if(pendingInvite)clearPending();
+  else return go('code');
+  return go(onboarding?'pair':'couple');
+ }
+ if(page==='reset')resetToken='';
+ if(parentPage[page])go(parentPage[page]);
+}
 function go(p){if(p==='profile'&&stage2.tabs.includes(page))profileReturn=page;page=p;render();keyboardInsets();window.scrollTo(0,0);try{tg?.HapticFeedback?.selectionChanged();}catch{}}
 async function openPendingInvite(){
  if(!pendingInvite)return go('pair');
  if(user?.partner){clearPending();go('couple');showNotice(t('inviteAlready'));return;}
  const value=pendingInvite;go('invite-loading');
- try{preview={...(await api('invite/preview',{value})),value};go('preview');}
- catch(e){clearPending();go(user?.onboarded?'couple':'pair');showNotice(e.message);}
+ try{const result=await api('invite/preview',{value});if(page==='invite-loading'&&pendingInvite===value){preview={...result,value};go('preview');}}
+ catch(e){if(page==='invite-loading'&&pendingInvite===value){clearPending();go(user?.onboarded?'couple':'pair');showNotice(e.message);}}
 }
 function route(){
  onboarding=!!user&&!user.onboarded;
@@ -171,7 +201,7 @@ function telegramCard(account,title='tgAccount',refresh=false){if(!account)retur
 }
 function pendingBanner(){return pendingInvite?'<div class="invite-banner"><span aria-hidden="true">♡</span><div><strong>'+t('inviteReceived')+'</strong><small>'+t('inviteSignIn')+'</small></div></div>':'';}
 function header(title,desc=''){return '<div class="heading"><h1>'+esc(t(title))+'</h1>'+(desc?'<p>'+esc(t(desc))+'</p>':'')+'</div>';}
-function steps(i){return '<div class="stepbar"><button class="back" data-act="back" aria-label="'+t('back')+'">‹</button><div class="progress">'+Array.from({length:6},(_,n)=>'<span class="'+(n<i?'active':'')+'"></span>').join('')+'</div></div>';}
+function steps(i){return '<div class="stepbar"><div class="progress">'+Array.from({length:6},(_,n)=>'<span class="'+(n<i?'active':'')+'"></span>').join('')+'</div></div>';}
 const panel=body=>'<section class="panel">'+body+'</section>';
 const hero=()=>'<div class="hero"><span class="brand-mark large">♡</span><h1>Yangi Qalb</h1><p>'+t('tagline')+'</p></div>';
 const pairMark='<div class="pair-mark" aria-hidden="true"><span>♡</span><b>∞</b><span>♡</span></div>';
@@ -203,7 +233,7 @@ function render(){
  if(appShell.dataset.stage2!==String(main))telegramColors(main?'#EFCFDD':matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA');
  appShell.dataset.stage2=String(main);profileNav.hidden=!main;langButton.hidden=main;
  appShell.querySelector('.brand a span:last-child').textContent=main&&page==='couple'?(language==='ru'?'Пара':'Juftlik'):'Yangi Qalb';
- if(main){profileNav.innerHTML=avatarMarkup(user);root.innerHTML=stage2.render(page);keyboardInsets();return;}
+ if(main){profileNav.innerHTML=avatarMarkup(user);root.innerHTML=stage2.render(page);keyboardInsets();syncNavigation();return;}
  stage2.leave();let html='';
  if(page==='login')html=hero()+panel(pendingBanner()+'<h1>'+t('login')+'</h1>'+form('login',field('username','username','','text','autocomplete="username" autocapitalize="none"')+field('password','password','','password','autocomplete="current-password"')+submit('login'))+'<div class="or">'+t('or')+'</div>'+telegramButton()+'<div class="split">'+btn('forgot','forgot','link')+btn('register','register','link')+'</div>');
  else if(page==='register')html=panel(steps(1)+header('register')+(verified?telegramCard(registrationAccount,'tgVerified'):'')+form('register',field('username','username','','text','autocomplete="username" autocapitalize="none" minlength="5" maxlength="32"')+field('password','password','','password','autocomplete="new-password" minlength="8" maxlength="128"')+field('confirm','confirm','','password','autocomplete="new-password" minlength="8" maxlength="128"')+submit('next'))+(!verified?'<div class="or">'+t('or')+'</div>'+telegramButton():'')+btn('login','login','link'));
@@ -211,19 +241,19 @@ function render(){
  else if(page==='name')html=panel(steps(3)+header('name')+telegramCard(user.telegramAccount,'tgVerified')+form('name',field('name','nameField',user.name||'','text','maxlength="50" autocomplete="given-name"')+submit('next')));
  else if(page==='about')html=panel(steps(4)+header('about')+form('about','<div class="field"><label for="gender">'+t('gender')+'</label><select id="gender" name="gender" required><option value="">'+t('choose')+'</option>'+['female','male','other'].map(v=>'<option value="'+v+'" '+(user.gender===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+field('birthDate','birth',user.birthDate||'','date','min="1900-01-01" max="'+new Date().toISOString().slice(0,10)+'"')+submit('next')));
  else if(page==='goal'){const goals=user.gender==='male'?['support','relationship','planning','fatherhood','wellness']:['cycle','planning','pregnancy','relationship','wellness','support'];html=panel(steps(5)+header('goal')+'<div class="form">'+goals.map((g,i)=>'<button class="choice" data-act="goal:'+g+'"><span class="glyph">'+['♡','✧','◉','∞','✿','☾'][i]+'</span>'+t(g)+'<span class="check">›</span></button>').join('')+error+'</div>');}
- else if(page==='pair')html=panel((onboarding?steps(6):'<div class="stepbar">'+btn('back','couple','link')+'</div>')+pairMark+header('pair')+(invite?'<div class="invite-card"><p class="fine">'+t('linkReady')+'</p><div class="code">'+esc(invite.code)+'</div><button class="link" data-act="copy-code">'+t('copyCode')+'</button><p class="fine">'+t('expires')+'</p></div><div class="form">'+btn('share','share')+btn('copy','copy','secondary')+btn('cancel','cancel-invite','link')+'</div>':'<p>'+t('pairDesc')+'</p><div class="form">'+btn('pairSend','create-invite')+btn('haveCode','code','secondary')+'</div>')+error+(onboarding?btn('skip','complete','link'):''));
- else if(page==='code')html=panel(pairMark+header('haveCode')+form('preview','<div class="field"><label for="value">'+t('inviteInput')+'</label><input id="value" name="value" autocomplete="off" autocapitalize="none" maxlength="500" placeholder="'+t('inviteInputHint')+'" required></div>'+submit('next'))+btn('back','pair','link'));
+ else if(page==='pair')html=panel((onboarding?steps(6):'')+pairMark+header('pair')+(invite?'<div class="invite-card"><p class="fine">'+t('linkReady')+'</p><div class="code">'+esc(invite.code)+'</div><button class="link" data-act="copy-code">'+t('copyCode')+'</button><p class="fine">'+t('expires')+'</p></div><div class="form">'+btn('share','share')+btn('copy','copy','secondary')+btn('cancel','cancel-invite','link')+'</div>':'<p>'+t('pairDesc')+'</p><div class="form">'+btn('pairSend','create-invite')+btn('haveCode','code','secondary')+'</div>')+error+(onboarding?btn('skip','complete','link'):''));
+ else if(page==='code')html=panel(pairMark+header('haveCode')+form('preview','<div class="field"><label for="value">'+t('inviteInput')+'</label><input id="value" name="value" autocomplete="off" autocapitalize="none" maxlength="500" placeholder="'+t('inviteInputHint')+'" required></div>'+submit('next')));
  else if(page==='invite-loading')html=panel('<div class="loading compact"><span class="pair-mark loading-heart" aria-hidden="true">♡</span><span class="loading-dots"><i></i><i></i><i></i></span><p>'+t('inviteLoading')+'</p></div>');
  else if(page==='preview')html=panel(pairMark+header('inviteTitle')+'<h2 class="invite-name">'+esc(preview?.name)+'</h2><p>'+t('privacy')+'</p><div class="form">'+btn('accept','accept')+btn('reject','reject','secondary')+error+'</div>');
  else if(page==='ready')html=panel('<div class="hero"><span class="brand-mark large">✓</span></div>'+header('ready','readyDesc')+btn('openHome','home'));
- else if(page==='profile')html='<div class="profile-return"><button type="button" class="secondary" data-act="profile-back">‹ '+t('back')+'</button><h1>'+t('profile')+'</h1></div>'+panel('<div class="profile-head"><span class="avatar">'+avatarMarkup(user)+'</span><div><h1>'+esc(user.name)+'</h1><p>@'+esc(user.username)+'</p></div></div>'+'<div class="avatar-actions"><label class="secondary image-picker"><span>'+t(user.avatar?'avatarChange':'avatarAdd')+'</span><input type="file" id="avatar-file" accept="'+IMAGE_ACCEPT+'" aria-label="'+t(user.avatar?'avatarChange':'avatarAdd')+'"></label>'+(user.avatar?btn('avatarRemove','avatar-remove','link'):'')+'</div><div class="image-status" id="avatar-upload-status" role="status" aria-live="polite"></div>'+(tg?.platform==='ios'?'<button type="button" class="link image-browser" data-act="avatar-browser">'+(language==='ru'?'Если фото не загружается, откройте в браузере':'Rasm yuklanmasa, brauzerda oching')+'</button>':'')+'<p class="avatar-privacy">'+t('avatarPrivacy')+'</p>'+telegramCard(user.telegramAccount,'tgAccount',true)+'<div class="row-line"><span>'+t('goal')+'</span><b>'+esc(t(user.goal))+'</b></div>'+btn('edit','edit','secondary'))+panel('<h1>'+ (user.partner?t('paired'):t('pairHeading'))+'</h1>'+(user.partner?'<p>'+esc(user.partner.name)+'</p>'+btn('leave','leave','secondary'):btn('pair','pair','secondary')))+panel('<h1>'+t('notify')+'</h1><div class="row-line"><span>'+ (user.reminders?esc(user.reminderTime):t('reminderOff'))+'</span><b>'+ (user.reminders?t('reminderOn'):'—')+'</b></div>'+btn('reminderSettings','reminders','secondary'))+panel('<h1>'+t('security')+'</h1><div class="form">'+btn('changePassword','password','secondary')+btn('logout','logout','secondary')+btn('delete','delete','danger')+'</div>');
- else if(page==='reminders')html=panel(header('notify','notifyDesc')+form('reminders','<label class="row-line">'+t('dailyReminder')+'<input class="toggle" type="checkbox" name="enabled" '+(user.reminders?'checked':'')+'></label>'+field('time','time',user.reminderTime,'time')+'<label class="row-line">'+t('coupleNotifications')+'<input class="toggle" type="checkbox" name="coupleEnabled" '+(user.coupleNotifications!==false?'checked':'')+'></label><p class="fine">'+t('coupleNotifyHint')+'</p>'+submit('save'))+btn('back','profile','link'));
- else if(page==='edit')html=panel(header('edit')+form('edit',field('name','nameField',user.name,'text','maxlength="50"')+'<div class="field"><label for="gender">'+t('gender')+'</label><select name="gender" id="gender">'+['female','male','other'].map(v=>'<option value="'+v+'" '+(user.gender===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+field('birthDate','birth',user.birthDate,'date','min="1900-01-01" max="'+new Date().toISOString().slice(0,10)+'"')+'<div class="field"><label for="goal">'+t('goal')+'</label><select name="goal" id="goal">'+['cycle','planning','pregnancy','relationship','support','wellness','fatherhood'].map(v=>'<option value="'+v+'" '+(user.goal===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+submit('save'))+btn('back','profile','link'));
- else if(page==='password')html=panel(header('changePassword')+form('password',field('current','currentPassword','','password','autocomplete="current-password"')+field('password','newPassword','','password','autocomplete="new-password" minlength="8"')+field('confirm','confirm','','password','autocomplete="new-password" minlength="8"')+submit('save'))+btn('back','profile','link'));
- else if(page==='delete')html=panel(header('delete','deleteDesc')+form('delete',field('password','password','','password','autocomplete="current-password"')+'<button type="submit" class="danger">'+t('delete')+'</button>')+btn('back','profile','link'));
- else if(page==='forgot')html=panel(header('reset','resetDesc')+(config.botUsername?'<a class="primary" href="https://t.me/'+esc(config.botUsername)+'?start=reset">'+t('openBot')+'</a>':'<p>'+t('tgMissing')+'</p>')+btn('back','login','link'));
- else if(page==='reset')html=panel(header('reset')+form('reset',field('password','newPassword','','password','minlength="8" autocomplete="new-password"')+field('confirm','confirm','','password','minlength="8" autocomplete="new-password"')+submit('save'))+btn('back','login','link'));
- root.innerHTML='<div class="screen">'+html+'</div>';widget();syncInsets();
+ else if(page==='profile')html='<div class="profile-return"><h1>'+t('profile')+'</h1>'+btn('logout','logout','secondary')+'</div>'+panel('<div class="profile-head"><span class="avatar">'+avatarMarkup(user)+'</span><div><h1>'+esc(user.name)+'</h1><p>@'+esc(user.username)+'</p></div></div>'+'<div class="avatar-actions"><label class="secondary image-picker"><span>'+t(user.avatar?'avatarChange':'avatarAdd')+'</span><input type="file" id="avatar-file" accept="'+IMAGE_ACCEPT+'" aria-label="'+t(user.avatar?'avatarChange':'avatarAdd')+'"></label>'+(user.avatar?btn('avatarRemove','avatar-remove','link'):'')+'</div>'+imagePasteMarkup(language==='ru')+'<div class="image-status" id="avatar-upload-status" role="status" aria-live="polite"></div>'+(tg?.platform==='ios'?'<button type="button" class="link image-browser" data-act="avatar-browser">'+(language==='ru'?'Если фото не загружается, откройте в браузере':'Rasm yuklanmasa, brauzerda oching')+'</button>':'')+'<p class="avatar-privacy">'+t('avatarPrivacy')+'</p>'+telegramCard(user.telegramAccount,'tgAccount',true)+'<div class="row-line"><span>'+t('goal')+'</span><b>'+esc(t(user.goal))+'</b></div>'+btn('edit','edit','secondary'))+panel('<h1>'+ (user.partner?t('paired'):t('pairHeading'))+'</h1>'+(user.partner?'<p>'+esc(user.partner.name)+'</p>'+btn('leave','leave','secondary'):btn('pair','pair','secondary')))+panel('<h1>'+t('notify')+'</h1><div class="row-line"><span>'+ (user.reminders?esc(user.reminderTime):t('reminderOff'))+'</span><b>'+ (user.reminders?t('reminderOn'):'—')+'</b></div>'+btn('reminderSettings','reminders','secondary'))+panel('<h1>'+t('security')+'</h1><div class="form">'+btn('changePassword','password','secondary')+btn('delete','delete','danger')+'</div>');
+ else if(page==='reminders')html=panel(header('notify','notifyDesc')+form('reminders','<label class="row-line">'+t('dailyReminder')+'<input class="toggle" type="checkbox" name="enabled" '+(user.reminders?'checked':'')+'></label>'+field('time','time',user.reminderTime,'time')+'<label class="row-line">'+t('coupleNotifications')+'<input class="toggle" type="checkbox" name="coupleEnabled" '+(user.coupleNotifications!==false?'checked':'')+'></label><p class="fine">'+t('coupleNotifyHint')+'</p>'+submit('save')));
+ else if(page==='edit')html=panel(header('edit')+form('edit',field('name','nameField',user.name,'text','maxlength="50"')+'<div class="field"><label for="gender">'+t('gender')+'</label><select name="gender" id="gender">'+['female','male','other'].map(v=>'<option value="'+v+'" '+(user.gender===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+field('birthDate','birth',user.birthDate,'date','min="1900-01-01" max="'+new Date().toISOString().slice(0,10)+'"')+'<div class="field"><label for="goal">'+t('goal')+'</label><select name="goal" id="goal">'+['cycle','planning','pregnancy','relationship','support','wellness','fatherhood'].map(v=>'<option value="'+v+'" '+(user.goal===v?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+submit('save')));
+ else if(page==='password')html=panel(header('changePassword')+form('password',field('current','currentPassword','','password','autocomplete="current-password"')+field('password','newPassword','','password','autocomplete="new-password" minlength="8"')+field('confirm','confirm','','password','autocomplete="new-password" minlength="8"')+submit('save')));
+ else if(page==='delete')html=panel(header('delete','deleteDesc')+form('delete',field('password','password','','password','autocomplete="current-password"')+'<button type="submit" class="danger">'+t('delete')+'</button>'));
+ else if(page==='forgot')html=panel(header('reset','resetDesc')+(config.botUsername?'<a class="primary" href="https://t.me/'+esc(config.botUsername)+'?start=reset">'+t('openBot')+'</a>':'<p>'+t('tgMissing')+'</p>'));
+ else if(page==='reset')html=panel(header('reset')+form('reset',field('password','newPassword','','password','minlength="8" autocomplete="new-password"')+field('confirm','confirm','','password','minlength="8" autocomplete="new-password"')+submit('save')));
+ root.innerHTML='<div class="screen">'+html+'</div>';widget();syncInsets();syncNavigation();
 }
 async function run(fn,button=null){if(busy)return;busy=true;if(button){button.classList.add('is-loading');button.setAttribute('aria-busy','true');}root.querySelectorAll('button[type=submit],button[data-act]').forEach(b=>b.disabled=true);let e=root.querySelector('.error');if(e)e.textContent='';try{await fn();}catch(err){e=root.querySelector('.error');if(e)e.textContent=err.message;else showNotice(err.message);}finally{busy=false;if(button){button.classList.remove('is-loading');button.removeAttribute('aria-busy');}root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
 async function complete(){setUser((await api('complete',{})).user);onboarding=false;go('ready');}
@@ -242,11 +272,10 @@ root.addEventListener('submit',event=>{event.preventDefault();const f=event.targ
  case 'delete':await api('account/delete',d);user=null;clearPending();go('login');break;
  }},f.querySelector('button[type=submit]'));});
 root.addEventListener('click',event=>{const b=event.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='eye'){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.innerHTML=eyeIcon(input.type==='password');b.setAttribute('aria-label',t(input.type==='password'?'show':'hide'));return;}
- if(a==='profile-back'){go(profileReturn);return;}
  if(a==='avatar-browser'){openPhotoBrowser('profile');return;}
  
  if(['login','register','forgot','home','calendar','couple','services','profile','pair','code','edit','password','delete','reminders'].includes(a)){if(a==='pair')onboarding=!!user&&!user.onboarded;go(a);return;}
- if(a==='back'){const back={register:'login',telegram:'login',name:'telegram',about:'name',goal:'about',pair:'goal'};if(page==='telegram')return run(async()=>{await api('logout',{});user=null;go('login');});go(back[page]||'profile');return;}
+ if(a==='back'){goBack();return;}
  run(async()=>{if(a==='telegram-oidc'){const {url}=await api('telegram/oidc/start',{});location.assign(url);}
  else if(a==='telegram'){if(!tg?.initData)throw Error(t('tgMissing'));telegramResult(await api('telegram',{initData:tg.initData}));}
  else if(a.startsWith('goal:')){setUser((await api('profile',{goal:a.split(':')[1]})).user);route();}
@@ -263,22 +292,26 @@ root.addEventListener('click',event=>{const b=event.target.closest('[data-act]')
  else if(a==='logout'){await api('logout',{});user=null;verified=false;registrationAccount=null;invite=null;go('login');}
  },b);
 });
-async function avatarSelection(event){
- const input=event.target;if(input.id!=='avatar-file'||!input.files?.[0]||avatarUploading)return;
- const file=input.files[0],id=user?.id,request=++avatarRequest;avatarUploading=true;
+async function uploadAvatar(input,file){
+ if(input.id!=='avatar-file'||!file||avatarUploading)return;
+ const id=user?.id,request=++avatarRequest;avatarUploading=true;
  const status=root.querySelector('#avatar-upload-status');const remove=root.querySelector('[data-act="avatar-remove"]');if(remove)remove.disabled=true;
  const writeStatus=(msg,error=false)=>{if(status?.isConnected){status.textContent=msg;status.classList.toggle('image-error',error);}};
  writeStatus(language==='ru'?'Подготовка фото…':'Rasm tayyorlanmoqda…');
  try{
   const avatar=await prepareImage(file,{square:true,maxSide:144,maxChars:12000,background:'#f5d9e4',onProgress:v=>writeStatus(imageProgress(v,language==='ru')),onCopied:()=>{input.value='';input.disabled=true;}});
-  if(request!==avatarRequest||user?.id!==id)return;
+  if(request!==avatarRequest||user?.id!==id||!input.isConnected)return;
   writeStatus(language==='ru'?'Сохранение…':'Rasm saqlanmoqda…');
   const response=await api('profile/avatar',{avatar});
-  if(request!==avatarRequest||user?.id!==id)return;setUser(response.user);stage2.reset();render();showNotice(t('saved'));
+  if(request!==avatarRequest||user?.id!==id)return;
+  setUser(response.user);
+  if(page==='profile'){stage2.reset();render();}
+  showNotice(t('saved'));
  }catch(e){const msg=imageError(e.code,language==='ru')||e.message||t('avatarInvalid');writeStatus(msg,true);if(!status?.isConnected)showNotice(msg);}
  finally{if(request===avatarRequest){avatarUploading=false;input.value='';input.disabled=false;if(remove)remove.disabled=false;}}
 }
-root.addEventListener('input',avatarSelection);root.addEventListener('change',avatarSelection);
+for(const event of ['input','change'])root.addEventListener(event,e=>{if(e.target.id==='avatar-file')void uploadAvatar(e.target,e.target.files?.[0]);});
+bindImagePaste(root,uploadAvatar,()=>language==='ru');
 langButton.addEventListener('click',()=>{language=language==='uz'?'ru':'uz';localStorage.setItem('qalb-lang',language);render();if(user?.name)api('profile',{language}).catch(()=>{});});
 (async()=>{try{const [c,m]=await Promise.all([api('config'),api('me')]);config=c;setUser(m.user);const oidcResult=location.hash;if(oidcResult==='#telegram_register'||oidcResult==='#telegram_error'){history.replaceState(null,'',location.pathname+location.search);if(oidcResult==='#telegram_register'&&m.registrationPending){verified=true;registrationAccount=m.registrationAccount;go('register');}else{route();showNotice(language==='ru'?'Не удалось подтвердить Telegram. Попробуйте снова.':'Telegram tasdiqlanmadi. Qayta urinib ko‘ring.');}}else if(resetToken)go('reset');else if(!(await handleWidgetAuth())){if(m.registrationPending&&!user){verified=true;registrationAccount=m.registrationAccount;go('register');}else route();}refreshTelegramAccount();}catch(e){route();showNotice(e.message);}})();
 
