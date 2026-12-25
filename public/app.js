@@ -6,21 +6,30 @@ const isMini=!!(tg?.initData||(tg?.platform&&tg.platform!=='unknown'));
 const doc=document.documentElement;
 function syncInsets(){
  if(!isMini)return;
- doc.dataset.telegram='true';doc.dataset.tgIos=String(tg.platform==='ios'||/iPhone|iPad/.test(navigator.userAgent));doc.dataset.fullscreen=String(!!tg.isFullscreen);
+ doc.dataset.telegram='true';
+ doc.dataset.fullscreen=String(!!tg.isFullscreen);
  for(const side of ['top','bottom','left','right']){
   for(const [key,obj] of [['device',tg.safeAreaInset],['content',tg.contentSafeAreaInset]]){
-   const value=Number(obj?.[side]);if(Number.isFinite(value)&&value>=0)doc.style.setProperty('--qalb-'+key+'-'+side,Math.min(value,240)+'px');
+   const property='--qalb-'+key+'-'+side;
+   const value=obj?.[side];
+   if(Number.isFinite(value)&&value>=0)doc.style.setProperty(property,value+'px');
+   else doc.style.removeProperty(property);
   }
  }
- const h=Number(tg.viewportHeight);if(Number.isFinite(h)&&h>0)doc.style.setProperty('--qalb-viewport-height',h+'px');
+ const height=telegramHeight('viewportStableHeight')||telegramHeight('viewportHeight');
+ if(height)doc.style.setProperty('--qalb-viewport-height',height+'px');
+ else doc.style.removeProperty('--qalb-viewport-height');
 }
-syncInsets();
-try{
- if(isMini){for(const event of ['safeAreaChanged','contentSafeAreaChanged','viewportChanged','fullscreenChanged','activated'])tg.onEvent?.(event,syncInsets);
- const chromeColor=matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA';tg.setHeaderColor?.(chromeColor);tg.setBackgroundColor?.(chromeColor);tg.setBottomBarColor?.(chromeColor);}
- tg?.ready();tg?.expand();
-}catch{}
-window.addEventListener('resize',syncInsets);
+function telegramHeight(key){
+ const height=tg?.[key];
+ return isMini&&Number.isFinite(height)&&height>0?height:0;
+}
+function telegramColors(shade){
+ if(!isMini)return;
+ for(const method of ['setHeaderColor','setBackgroundColor','setBottomBarColor']){
+  try{tg[method]?.(shade);}catch{}
+ }
+}
 const dict={
  welcome:['Xush kelibsiz','Добро пожаловать'],tagline:['O‘zingizni anglang. Bir-biringizni tushuning.','Понимайте себя и друг друга.'],login:['Kirish','Войти'],register:['Ro‘yxatdan o‘tish','Регистрация'],username:['Login','Логин'],password:['Parol','Пароль'],confirm:['Parolni tasdiqlang','Повторите пароль'],show:['Ko‘rsatish','Показать'],hide:['Yashirish','Скрыть'],telegram:['Telegram orqali kirish','Войти через Telegram'],tgLink:['Telegram akkauntini bog‘lang','Привяжите Telegram'],tgDesc:['Akkauntingizga Telegram orqali xavfsiz kirish uchun uni bog‘lang.','Привяжите Telegram для безопасного входа в аккаунт.'],tgConnect:['Telegram orqali tasdiqlash','Подтвердить через Telegram'],tgMissing:['Telegram integratsiyasi hali sozlanmagan.','Интеграция Telegram пока не настроена.'],forgot:['Parolni unutdingizmi?','Забыли пароль?'],or:['yoki','или'],next:['Davom etish','Продолжить'],name:['Sizni kim deb chaqiraylik?','Как к вам обращаться?'],nameField:['Ism yoki taxallus','Имя или псевдоним'],about:['O‘zingiz haqingizda','О себе'],gender:['Jins','Пол'],female:['Ayol','Женский'],male:['Erkak','Мужской'],other:['Ko‘rsatmaslik','Не указывать'],birth:['Tug‘ilgan sana','Дата рождения'],goal:['Maqsadingiz qanday?','Ваша цель?'],cycle:['Hayz siklini kuzatish','Отслеживать цикл'],planning:['Homiladorlikni rejalashtirish','Планировать беременность'],pregnancy:['Homiladorlikni kuzatish','Отслеживать беременность'],relationship:['Juftlik munosabatlari','Отношения в паре'],support:['Juftimni qo‘llab-quvvatlash','Поддерживать партнёра'],wellness:['Shaxsiy salomatlik','Личное здоровье'],fatherhood:['Otalikka tayyorgarlik','Подготовка к отцовству'],pair:['Juftingizni qo‘shing','Добавьте партнёра'],pairDesc:['Juftingizga taklif yuboring. Har biringiz alohida akkauntdan foydalanasiz.','Пригласите партнёра. У каждого будет свой аккаунт.'],create:['Taklif yaratish','Создать приглашение'],haveCode:['Menda taklif kodi bor','У меня есть код'],skip:['Hozircha o‘tkazib yuborish','Пока пропустить'],code:['Taklif kodi','Код приглашения'],share:['Telegram orqali yuborish','Отправить в Telegram'],copy:['Havolani nusxalash','Скопировать ссылку'],copied:['Nusxalandi','Скопировано'],expires:['Taklif 24 soat amal qiladi.','Приглашение действует 24 часа.'],cancel:['Bekor qilish','Отменить'],accept:['Taklifni qabul qilish','Принять приглашение'],reject:['Rad etish','Отклонить'],inviteTitle:['Sizni juftlikka taklif qilishdi','Вас пригласили в пару'],privacy:['Shaxsiy ma’lumotlaringiz juftingizga avtomatik ulashilmaydi.','Личные данные не передаются партнёру автоматически.'],ready:['Hammasi tayyor!','Всё готово!'],readyDesc:['Profilingiz muvaffaqiyatli yaratildi.','Ваш профиль создан.'],openProfile:['Profilni ochish','Открыть профиль'],profile:['Profil','Профиль'],edit:['Tahrirlash','Редактировать'],save:['Saqlash','Сохранить'],saved:['Saqlandi','Сохранено'],paired:['Juftlik bog‘langan','Пара подключена'],unpaired:['Juftlik bog‘lanmagan','Партнёр не подключён'],leave:['Juftlikni uzish','Разъединить пару'],leaveConfirm:['Juftlik uzilsa umumiy suhbat, istaklar va xotiralar ikkala akkaunt uchun o‘chiriladi. Davom etamizmi?','Общий чат, желания и воспоминания будут удалены для обоих. Продолжить?'],notify:['Eslatmalar','Напоминания'],notifyDesc:['Telegram orqali maxfiy, umumiy eslatmalar.','Приватные общие напоминания через Telegram.'],time:['Eslatma vaqti','Время напоминания'],security:['Xavfsizlik','Безопасность'],changePassword:['Parolni o‘zgartirish','Изменить пароль'],currentPassword:['Joriy parol','Текущий пароль'],newPassword:['Yangi parol','Новый пароль'],logout:['Chiqish','Выйти'],delete:['Akkauntni o‘chirish','Удалить аккаунт'],deleteDesc:['Profil va bog‘lanishlaringiz o‘chiriladi. Bu amalni qaytarib bo‘lmaydi.','Профиль и связи будут удалены. Это действие необратимо.'],reset:['Parolni tiklash','Восстановить пароль'],resetDesc:['Bog‘langan Telegram akkauntingiz orqali parolni tiklang.','Восстановите пароль через привязанный Telegram.'],openBot:['Botni ochish','Открыть бота'],notMatch:['Parollar mos emas.','Пароли не совпадают.'],choose:['Tanlang','Выберите'],error:['Xatolik yuz berdi. Qayta urinib ko‘ring.','Произошла ошибка. Попробуйте ещё раз.'],back:['Orqaga','Назад'],stage:['Asosiy oyna va taqvim keyingi bosqichda qo‘shiladi.','Главный экран и календарь будут добавлены позже.'],footer:['Salomatlik · Muhabbat · Oila','Здоровье · Любовь · Семья']
 };
@@ -56,32 +65,74 @@ const stage2=createStage2({root,nav:mainNav,api,go,getUser:()=>user,getLanguage:
 profileNav.addEventListener('click',()=>go('profile'));
 appShell.querySelector('.brand a').addEventListener('click',e=>{if(user?.onboarded){e.preventDefault();go('home');}});
 let avatarRequest=0,avatarUploading=false;
-let keyboardTimer,profileReturn='home',viewportFrame=0,restingHeight=0;
+let keyboardTimer,profileReturn='home',viewportFrame=0,restingHeight=0,restingWidth=0;
+let chatSwipesDisabled=false;
+function syncChatSwipes(chatOpen){
+ if(!isMini||chatOpen===chatSwipesDisabled||!tg.isVersionAtLeast?.('7.7'))return;
+ try{
+  if(chatOpen)tg.disableVerticalSwipes();
+  else tg.enableVerticalSwipes();
+  chatSwipesDisabled=chatOpen;
+ }catch{}
+}
 function keyboardInsets(){
  const vv=window.visualViewport,focus=document.activeElement,focused=focus?.matches('textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=search],input[type=tel],input[type=url],input[type=number]');
- const layoutHeight=window.innerHeight,visualHeight=vv?.height>0?vv.height:layoutHeight,telegramHeight=isMini&&Number(tg?.viewportHeight)>0?Number(tg.viewportHeight):layoutHeight;
- // Both iOS Safari's VisualViewport and Telegram may independently report a keyboard resize.
- // The smaller visible height is the one the chat can safely use.
- const visibleHeight=Math.min(layoutHeight,visualHeight,telegramHeight),visibleTop=Math.max(0,Math.min(vv?.offsetTop||0,layoutHeight-visibleHeight));
- const telegramShrunk=isMini&&Number(tg?.viewportStableHeight)>0&&Number(tg.viewportStableHeight)-telegramHeight>80;
- if(!focused&&!telegramShrunk&&layoutHeight-visualHeight<80&&(doc.dataset.keyboard!=='true'||visibleHeight>=restingHeight-40))restingHeight=visibleHeight;
- const shrunk=layoutHeight-visualHeight>80||telegramShrunk||restingHeight-visibleHeight>80;
- const keyboard=!!focused||!!shrunk,chat=root.querySelector('.s2-screen[data-chat="true"]'),composerFocused=!!focus?.closest('.s2-composer'),chatKeyboard=!!chat&&(composerFocused||shrunk);
- const list=chat?.querySelector('.s2-message-list'),wasChatKeyboard=doc.dataset.chatKeyboard==='true',nearBottom=list&&list.scrollHeight-list.scrollTop-list.clientHeight<80,changed=wasChatKeyboard!==chatKeyboard||doc.style.getPropertyValue('--qalb-visible-height')!==visibleHeight+'px'||doc.style.getPropertyValue('--qalb-visible-top')!==visibleTop+'px';
+ const layoutHeight=window.innerHeight;
+ const visualHeight=vv?.height>0&&(!vv.scale||vv.scale===1)?vv.height:layoutHeight;
+ const stableHeight=telegramHeight('viewportStableHeight')||telegramHeight('viewportHeight')||layoutHeight;
+ const visibleHeight=Math.min(layoutHeight,visualHeight,telegramHeight('viewportHeight')||layoutHeight);
+ const visibleTop=Math.max(0,Math.min(vv?.offsetTop||0,layoutHeight-visibleHeight));
+ const widthChanged=restingWidth!==window.innerWidth;
+ if(widthChanged){restingHeight=Math.min(layoutHeight,stableHeight);restingWidth=window.innerWidth;}
+ // A shorter Telegram sheet is only keyboard occlusion after a text field was focused.
+ const wasKeyboard=doc.dataset.keyboard==='true'&&!widthChanged;
+ const shrunk=(focused||wasKeyboard)&&(Math.max(restingHeight,stableHeight)-visibleHeight>80||layoutHeight-visualHeight>80);
+ if(!focused&&!shrunk)restingHeight=Math.min(layoutHeight,stableHeight);
+ const keyboard=!!focused||!!shrunk;
+ const chat=root.querySelector('.s2-screen[data-chat="true"]');
+ const chatKeyboard=!!chat&&(!!focus?.closest('.s2-composer')||shrunk);
+ const list=chat?.querySelector('.s2-message-list');
+ const nearBottom=list&&list.scrollHeight-list.scrollTop-list.clientHeight<80;
+ const chatHeight=chatKeyboard?visibleHeight:Math.min(layoutHeight,stableHeight);
+ const changed=doc.dataset.chatKeyboard!==String(chatKeyboard)||doc.style.getPropertyValue('--qalb-chat-height')!==chatHeight+'px'||doc.style.getPropertyValue('--qalb-visible-top')!==visibleTop+'px';
  appShell.dataset.keyboard=String(keyboard);doc.dataset.keyboard=String(keyboard);
- doc.dataset.chatKeyboard=String(chatKeyboard);doc.dataset.keyboardOccluded=String(!!shrunk);doc.dataset.shortChat=String(visibleHeight<375);
+ doc.dataset.chat=String(!!chat);doc.dataset.chatKeyboard=String(chatKeyboard);doc.dataset.keyboardOccluded=String(!!shrunk);
+ doc.dataset.shortChat=String(chatHeight<440);
  doc.style.setProperty('--qalb-visible-height',visibleHeight+'px');doc.style.setProperty('--qalb-visible-top',visibleTop+'px');
+ doc.style.setProperty('--qalb-chat-height',chatHeight+'px');
+ syncChatSwipes(!!chat);
+ if(list&&changed&&nearBottom){
+  cancelAnimationFrame(viewportFrame);
+  viewportFrame=requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight;});
+ }
  clearTimeout(keyboardTimer);
- if(chatKeyboard){
-  // Pin the whole chat to the visible viewport, not just the input. Keep the last message
-  // visible when opening the keyboard; don't jump if the reader scrolled up afterwards.
-  if(changed&&list&&(!wasChatKeyboard||nearBottom)){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight;});}
- }else if(shrunk&&focused){
+ if(!chatKeyboard&&shrunk&&focused){
   keyboardTimer=setTimeout(()=>document.activeElement?.scrollIntoView?.({block:'nearest',behavior:'auto'}),100);
- }else if(wasChatKeyboard&&list&&nearBottom){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight;});}
+ }
 }
-window.visualViewport?.addEventListener('resize',keyboardInsets);window.visualViewport?.addEventListener('scroll',keyboardInsets);window.addEventListener('resize',keyboardInsets);try{for(const event of ['viewportChanged','safeAreaChanged','contentSafeAreaChanged','fullscreenChanged'])tg?.onEvent?.(event,keyboardInsets);}catch{}
+function syncViewport(){
+ syncInsets();
+ keyboardInsets();
+}
+window.visualViewport?.addEventListener('resize',keyboardInsets);
+window.visualViewport?.addEventListener('scroll',keyboardInsets);
+window.addEventListener('resize',syncViewport);
 document.addEventListener('focusin',keyboardInsets);document.addEventListener('focusout',()=>setTimeout(keyboardInsets,120));
+if(isMini){
+ for(const event of ['safeAreaChanged','contentSafeAreaChanged','viewportChanged','fullscreenChanged','activated']){
+  try{tg.onEvent?.(event,syncViewport);}catch{}
+ }
+ try{tg.expand?.();}catch{}
+ try{tg.ready?.();}catch{}
+ // Some WebViews only accept expansion after their opening animation starts.
+ setTimeout(()=>{
+  if(tg.isExpanded===false&&tg.isActive!==false&&!tg.isFullscreen&&doc.dataset.keyboard!=='true'){
+   try{tg.expand?.();}catch{}
+  }
+ },450);
+ telegramColors(matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA');
+}
+syncViewport();
 function go(p){if(p==='profile'&&stage2.tabs.includes(page))profileReturn=page;page=p;render();keyboardInsets();window.scrollTo(0,0);try{tg?.HapticFeedback?.selectionChanged();}catch{}}
 async function openPendingInvite(){
  if(!pendingInvite)return go('pair');
@@ -149,10 +200,10 @@ function telegramResult(r){if(r.registrationRequired){verified=true;registration
 function render(){
  document.documentElement.lang=language;appShell.dataset.page=page;langButton.textContent=language.toUpperCase();
  const main=stage2.tabs.includes(page)&&!!user?.onboarded;
- if(appShell.dataset.stage2!==String(main)&&isMini){try{const shade=main?'#EFCFDD':matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA';tg.setHeaderColor?.(shade);tg.setBackgroundColor?.(shade);tg.setBottomBarColor?.(shade);}catch{}}
+ if(appShell.dataset.stage2!==String(main))telegramColors(main?'#EFCFDD':matchMedia('(prefers-color-scheme:dark)').matches?'#50365E':'#F6DFEA');
  appShell.dataset.stage2=String(main);profileNav.hidden=!main;langButton.hidden=main;
  appShell.querySelector('.brand a span:last-child').textContent=main&&page==='couple'?(language==='ru'?'Пара':'Juftlik'):'Yangi Qalb';
- if(main){profileNav.innerHTML=avatarMarkup(user);root.innerHTML=stage2.render(page);syncInsets();keyboardInsets();return;}
+ if(main){profileNav.innerHTML=avatarMarkup(user);root.innerHTML=stage2.render(page);keyboardInsets();return;}
  stage2.leave();let html='';
  if(page==='login')html=hero()+panel(pendingBanner()+'<h1>'+t('login')+'</h1>'+form('login',field('username','username','','text','autocomplete="username" autocapitalize="none"')+field('password','password','','password','autocomplete="current-password"')+submit('login'))+'<div class="or">'+t('or')+'</div>'+telegramButton()+'<div class="split">'+btn('forgot','forgot','link')+btn('register','register','link')+'</div>');
  else if(page==='register')html=panel(steps(1)+header('register')+(verified?telegramCard(registrationAccount,'tgVerified'):'')+form('register',field('username','username','','text','autocomplete="username" autocapitalize="none" minlength="5" maxlength="32"')+field('password','password','','password','autocomplete="new-password" minlength="8" maxlength="128"')+field('confirm','confirm','','password','autocomplete="new-password" minlength="8" maxlength="128"')+submit('next'))+(!verified?'<div class="or">'+t('or')+'</div>'+telegramButton():'')+btn('login','login','link'));
