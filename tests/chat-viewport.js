@@ -25,9 +25,63 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.context().addCookies([{name:'qalb_session',value:token,url:cfg.appUrl}]);
- await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:'const evs={}; window.Telegram={WebApp:{platform:"ios",isFullscreen:true,safeAreaInset:{top:47,bottom:34,left:0,right:0},contentSafeAreaInset:{top:48,bottom:0,left:0,right:0},viewportHeight:844,viewportStableHeight:844,ready(){},expand(){},onEvent(k,f){(evs[k]??=[]).push(f)},fire(k){for(const f of evs[k]||[])f()}}};'}));
+ await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:`
+  const events = {};
+  window.Telegram = { WebApp: {
+   platform: 'ios',
+   isExpanded: false,
+   isFullscreen: false,
+   safeAreaInset: {top: 0, bottom: 34, left: 0, right: 0},
+   contentSafeAreaInset: {top: 0, bottom: 0, left: 0, right: 0},
+   viewportHeight: 430,
+   viewportStableHeight: 430,
+   expands: 0,
+   ready() { this.hasReadied = true; },
+   setHeaderColor() { throw new Error('Unsupported color'); },
+   expand() {
+    if (++this.expands < 2) return;
+    this.isExpanded = true;
+    this.viewportHeight = this.viewportStableHeight = 790;
+    this.fire('viewportChanged');
+   },
+   isVersionAtLeast() { return true; },
+   disableVerticalSwipes() { this.swipesDisabled = true; },
+   enableVerticalSwipes() { this.swipesDisabled = false; },
+   onEvent(key, fn) { (events[key] ??= []).push(fn); },
+   fire(key) { for (const fn of events[key] || []) fn({isStateStable: true}); }
+  } };
+ `}));
  await page.goto(cfg.appUrl+'/?view=chat');
  await page.locator('.s2-composer input').waitFor();
+ await page.waitForFunction(()=>Telegram.WebApp.isExpanded);
+ assert.deepEqual(await page.evaluate(()=>[Telegram.WebApp.expands,Telegram.WebApp.hasReadied,Telegram.WebApp.swipesDisabled]),[2,true,true]);
+ const expanded=await page.evaluate(()=>{
+  const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+  return {brandTop:rect('.brand').top,navBottom:rect('#main-nav').bottom,navTop:rect('#main-nav').top,composerBottom:rect('.s2-composer').bottom,historyHeight:rect('.s2-message-list').height};
+ });
+ assert.ok(expanded.brandTop<=15,'the Telegram sheet already has a native header');
+ assert.ok(expanded.composerBottom<=expanded.navTop&&expanded.historyHeight>250,JSON.stringify(expanded));
+ assert.ok(expanded.navBottom<=790-34&&expanded.navBottom>=790-45,JSON.stringify(expanded));
+ // A swipe temporarily changes the current height. Idle navigation follows the stable height.
+ await page.evaluate(()=>{Telegram.WebApp.viewportHeight=580;Telegram.WebApp.fire('viewportChanged');});
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.keyboard),'false');
+ assert.equal((await page.locator('#main-nav').boundingBox()).y,expanded.navTop);
+ // The smaller idle sheet remains usable even if the host cannot expand it.
+ await page.evaluate(()=>{Telegram.WebApp.viewportHeight=Telegram.WebApp.viewportStableHeight=430;Telegram.WebApp.fire('viewportChanged');});
+ assert.ok(await page.locator('.s2-composer').evaluate(el=>el.getBoundingClientRect().bottom<390));
+ await page.locator('.s2-message-list').evaluate(el=>{el.scrollTop=0;});
+ await page.locator('#main-nav button[data-s2="nav:services"]').click();
+ assert.equal(await page.evaluate(()=>Telegram.WebApp.swipesDisabled),false);
+ assert.ok(await page.locator('#main-nav').evaluate(el=>el.getBoundingClientRect().bottom<=430-34));
+ await page.locator('#main-nav button[data-s2="nav:couple"]').click();
+ await page.locator('.s2-composer input').waitFor();
+ await page.evaluate(()=>{
+  Object.assign(Telegram.WebApp,{isFullscreen:true,viewportStableHeight:844,viewportHeight:844});
+  Telegram.WebApp.safeAreaInset.top=47;
+  Telegram.WebApp.contentSafeAreaInset.top=48;
+  Telegram.WebApp.fire('fullscreenChanged');
+ });
+ assert.ok(await page.locator('.brand').evaluate(el=>el.getBoundingClientRect().top>=95));
  await page.locator('.s2-composer input').fill('Sinov xabari');
  await page.locator('#main-nav').waitFor({state:'hidden'});
  const geometry=async()=>page.evaluate(()=>{const c=document.querySelector('.s2-composer').getBoundingClientRect(),l=document.querySelector('.s2-message-list'),b=l.getBoundingClientRect(),app=document.querySelector('.app').getBoundingClientRect();return {composerBottom:c.bottom,historyBottom:b.bottom,historyHeight:b.height,historyScroll:l.scrollHeight-l.scrollTop-l.clientHeight,appBottom:app.bottom,visibleHeight:parseFloat(document.documentElement.style.getPropertyValue('--qalb-visible-height')),offsetTop:parseFloat(document.documentElement.style.getPropertyValue('--qalb-visible-top'))};});
